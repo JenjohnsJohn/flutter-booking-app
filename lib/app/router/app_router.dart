@@ -7,6 +7,7 @@ import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
 import '../../features/catalogue/presentation/cubit/service_details_cubit.dart';
 import '../../features/catalogue/presentation/pages/catalogue_page.dart';
 import '../../features/catalogue/presentation/pages/service_details_page.dart';
+import '../../l10n/l10n.dart';
 import '../config/app_config.dart';
 import 'app_routes.dart';
 
@@ -64,19 +65,20 @@ class _UnknownLocationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Page not found')),
+      appBar: AppBar(title: Text(l10n.pageNotFoundTitle)),
       body: Center(
         child: Padding(
           padding: const .all(24),
           child: Column(
             mainAxisSize: .min,
             children: [
-              const Text('This page does not exist.', textAlign: .center),
+              Text(l10n.pageNotFoundMessage, textAlign: .center),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: onBackToCatalogue,
-                child: const Text('Browse services'),
+                child: Text(l10n.actionBrowseServices),
               ),
             ],
           ),
