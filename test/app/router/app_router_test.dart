@@ -57,6 +57,38 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Interior clean'), findsOneWidget);
   });
 
+  testWidgets('opens the free times of a service from its details', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.serviceDetails('svc-interior'),
+    );
+
+    await tester.tap(find.text('See available times'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Available times'), findsOneWidget);
+    expect(find.byIcon(Icons.schedule), findsWidgets);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Interior clean'), findsOneWidget);
+  });
+
+  testWidgets('opens the free times of a service directly from a link', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.availableSlots('svc-interior'),
+    );
+
+    expect(find.widgetWithText(AppBar, 'Available times'), findsOneWidget);
+    expect(find.byIcon(Icons.schedule), findsWidgets);
+  });
+
   testWidgets('a link to a service that is gone leads back to the catalogue', (
     tester,
   ) async {
