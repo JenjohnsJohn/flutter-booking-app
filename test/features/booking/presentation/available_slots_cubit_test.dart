@@ -1,0 +1,65 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
+import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
+import 'package:booking_app/features/booking/domain/usecases/get_available_slots.dart';
+import 'package:booking_app/features/booking/presentation/cubit/available_slots_cubit.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockGetAvailableSlots extends Mock implements GetAvailableSlots {}
+
+final _slots = [TimeSlot(start: DateTime(2026, 12, 8, 10))];
+
+void main() {
+  late _MockGetAvailableSlots getAvailableSlots;
+
+  setUp(() => getAvailableSlots = _MockGetAvailableSlots());
+
+  test('starts in the loading state', () {
+    expect(
+      AvailableSlotsCubit(getAvailableSlots).state,
+      const AvailableSlotsLoading(),
+    );
+  });
+
+  blocTest<AvailableSlotsCubit, AvailableSlotsState>(
+    'emits the free slots of the service',
+    setUp: () =>
+        when(() => getAvailableSlots('svc-1')).thenAnswer((_) async => _slots),
+    build: () => AvailableSlotsCubit(getAvailableSlots),
+    act: (cubit) => cubit.load('svc-1'),
+    expect: () => [const AvailableSlotsLoading(), AvailableSlotsLoaded(_slots)],
+  );
+
+  blocTest<AvailableSlotsCubit, AvailableSlotsState>(
+    'emits a failure when the schedule cannot be loaded',
+    setUp: () =>
+        when(() => getAvailableSlots('svc-1'))
+            .thenThrow(const BookingException('boom')),
+    build: () => AvailableSlotsCubit(getAvailableSlots),
+    act: (cubit) => cubit.load('svc-1'),
+    expect: () => const [AvailableSlotsLoading(), AvailableSlotsFailure()],
+  );
+
+  blocTest<AvailableSlotsCubit, AvailableSlotsState>(
+    'recovers when load is called again after a failure',
+    setUp: () {
+      var calls = 0;
+      when(() => getAvailableSlots('svc-1')).thenAnswer((_) async {
+        if (calls++ == 0) throw const BookingException('boom');
+        return _slots;
+      });
+    },
+    build: () => AvailableSlotsCubit(getAvailableSlots),
+    act: (cubit) async {
+      await cubit.load('svc-1');
+      await cubit.load('svc-1');
+    },
+    expect: () => [
+      const AvailableSlotsLoading(),
+      const AvailableSlotsFailure(),
+      const AvailableSlotsLoading(),
+      AvailableSlotsLoaded(_slots),
+    ],
+  );
+}
