@@ -5,10 +5,12 @@ import '../../features/catalogue/data/datasources/catalogue_data_source.dart';
 import '../../features/catalogue/data/repositories/catalogue_repository_impl.dart';
 import '../../features/catalogue/domain/repositories/catalogue_repository.dart';
 import '../../features/catalogue/domain/usecases/get_bookable_services.dart';
+import '../../features/catalogue/domain/usecases/get_service_by_id.dart';
 import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
+import '../../features/catalogue/presentation/cubit/service_details_cubit.dart';
 
 /// The app's service locator. Only the composition root (this file,
-/// `main.dart` and the root widget) may read from it; everything else gets
+/// `main.dart` and the router) may read from it; everything else gets
 /// its dependencies through constructors.
 final GetIt sl = GetIt.instance;
 
@@ -27,6 +29,8 @@ void configureDependencies(AppConfig config) {
     )
     // Domain
     ..registerFactory(() => GetBookableServices(sl()))
+    ..registerFactory(() => GetServiceById(sl()))
     // Presentation
-    ..registerFactory(() => CatalogueCubit(sl()));
+    ..registerFactory(() => CatalogueCubit(sl()))
+    ..registerFactory(() => ServiceDetailsCubit(sl()));
 }
