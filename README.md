@@ -20,7 +20,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Android and iOS projects with matching flavours | next |
 | Routing with `go_router`: catalogue, service details, deep links, unknown locations | done |
 | Auth redirect and bottom navigation | planned |
-| Auth, catalogue search and paging, booking flow | planned |
+| Catalogue search by name | done |
+| Auth, server-side search and paging, booking flow | planned |
 | Offline-first storage and sync | planned |
 | English / German localisation: app strings, durations, prices | done |
 | Accessibility pass | planned |
@@ -167,6 +168,15 @@ language, add `app_<code>.arb`.
 - **The details screen loads by id, not from an object passed along.** The
   same code path serves a tap in the catalogue and a deep link, so a link
   cannot show something a tap would not.
+- **Search filters the loaded list on the device, without a debounce.** The
+  catalogue of one business is a short list that is already in memory, so
+  every keystroke can be answered at once and works offline. The matching
+  rule is a use case (`SearchServices`), and the state keeps the full list
+  next to the matches, so "nothing matches" and "nothing to book" stay two
+  different screens. Debouncing and cancelling stale requests belong to
+  server-side search and arrive with it.
+- **The search field owns its text.** The cubit hears about changes but never
+  writes back into the field, so a rebuild cannot move the cursor.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
 - **Generated localisation code is not checked in.** `flutter pub get`
