@@ -104,6 +104,80 @@ void main() {
     await pumpPage(tester, const CatalogueLoaded([]));
 
     expect(find.text('No services are available right now.'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  group('search', () {
+    const wash = Service(
+      id: 'svc-1',
+      name: 'Wash',
+      duration: Duration(minutes: 30),
+      priceCents: 1950,
+    );
+    const valet = Service(
+      id: 'svc-2',
+      name: 'Valet',
+      duration: Duration(minutes: 120),
+      priceCents: 8900,
+    );
+
+    testWidgets('passes what the customer types to the cubit', (tester) async {
+      await pumpPage(tester, const CatalogueLoaded([valet, wash]));
+
+      await tester.enterText(find.byType(TextField), 'wa');
+
+      verify(() => cubit.search('wa')).called(1);
+    });
+
+    testWidgets('lists only the matches', (tester) async {
+      await pumpPage(
+        tester,
+        const CatalogueLoaded([valet, wash], query: 'wa', matches: [wash]),
+      );
+
+      expect(find.text('Wash'), findsOneWidget);
+      expect(find.text('Valet'), findsNothing);
+    });
+
+    testWidgets('says so when nothing matches and keeps the field', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        const CatalogueLoaded([valet, wash], query: ' polish ', matches: []),
+      );
+
+      expect(find.text('No services match “polish”.'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('offers to clear the field once it has text', (tester) async {
+      await pumpPage(tester, const CatalogueLoaded([valet, wash]));
+      expect(find.byTooltip('Clear search'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'wa');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pump();
+
+      verify(() => cubit.search('')).called(1);
+      expect(find.text('wa'), findsNothing);
+      expect(find.byTooltip('Clear search'), findsNothing);
+    });
+
+    testWidgets('is in German on a German device', (tester) async {
+      await pumpPage(
+        tester,
+        const CatalogueLoaded([valet, wash], query: 'Politur', matches: []),
+        locale: const Locale('de'),
+      );
+
+      expect(find.text('Leistungen suchen'), findsOneWidget);
+      expect(
+        find.text('Keine Leistungen für „Politur“ gefunden.'),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('offers a retry after a failure', (tester) async {

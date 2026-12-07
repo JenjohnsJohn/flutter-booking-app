@@ -42,6 +42,16 @@ void main() {
     expect(find.text('Exterior wash'), findsOneWidget);
   });
 
+  testWidgets('searches the catalogue as the customer types', (tester) async {
+    await _pumpApp(tester, .prod);
+
+    await tester.enterText(find.byType(TextField), 'valet');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Full valet'), findsOneWidget);
+    expect(find.text('Exterior wash'), findsNothing);
+  });
+
   testWidgets('labels non-production builds with their flavour', (
     tester,
   ) async {
