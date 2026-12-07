@@ -15,6 +15,13 @@ const _wash = Service(
   priceCents: 1900,
 );
 
+const _valet = Service(
+  id: 'svc-2',
+  name: 'Valet',
+  duration: Duration(minutes: 120),
+  priceCents: 8900,
+);
+
 void main() {
   late _MockGetBookableServices getBookableServices;
 
@@ -67,4 +74,75 @@ void main() {
       CatalogueLoaded([_wash]),
     ],
   );
+
+  group('search', () {
+    setUp(
+      () =>
+          when(getBookableServices.call)
+              .thenAnswer((_) async => [_valet, _wash]),
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'narrows the loaded services to those matching the query',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) async {
+        await cubit.load();
+        cubit.search('wa');
+      },
+      skip: 2,
+      expect: () => const [
+        CatalogueLoaded([_valet, _wash], query: 'wa', matches: [_wash]),
+      ],
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'shows everything again when the query is cleared',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) async {
+        await cubit.load();
+        cubit
+          ..search('wa')
+          ..search('');
+      },
+      skip: 3,
+      expect: () => const [
+        CatalogueLoaded([_valet, _wash]),
+      ],
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'keeps the full list available while nothing matches',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) async {
+        await cubit.load();
+        cubit.search('polish');
+      },
+      skip: 2,
+      expect: () => const [
+        CatalogueLoaded([_valet, _wash], query: 'polish', matches: []),
+      ],
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'is ignored until the catalogue is loaded',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) => cubit.search('wa'),
+      expect: () => const <CatalogueState>[],
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'starts without a query after a reload',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) async {
+        await cubit.load();
+        cubit.search('wa');
+        await cubit.load();
+      },
+      skip: 3,
+      expect: () => const [
+        CatalogueLoading(),
+        CatalogueLoaded([_valet, _wash]),
+      ],
+    );
+  });
 }
