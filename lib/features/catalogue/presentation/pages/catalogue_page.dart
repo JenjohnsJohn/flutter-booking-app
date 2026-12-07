@@ -6,9 +6,17 @@ import '../cubit/catalogue_cubit.dart';
 
 /// Lists the services a customer can book.
 class CataloguePage extends StatelessWidget {
-  const CataloguePage({required this.title, super.key});
+  const CataloguePage({
+    required this.title,
+    required this.onServiceSelected,
+    super.key,
+  });
 
   final String title;
+
+  /// Called when the customer picks a service. The page does not know the
+  /// router; the caller decides where this leads.
+  final ValueChanged<Service> onServiceSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +32,13 @@ class CataloguePage extends StatelessWidget {
           CatalogueLoaded(:final services) => ListView.separated(
             itemCount: services.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (_, index) => _ServiceTile(service: services[index]),
+            itemBuilder: (_, index) {
+              final service = services[index];
+              return _ServiceTile(
+                service: service,
+                onTap: () => onServiceSelected(service),
+              );
+            },
           ),
           CatalogueFailure() => _Message(
             text: 'The services could not be loaded.',
@@ -37,14 +51,16 @@ class CataloguePage extends StatelessWidget {
 }
 
 class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({required this.service});
+  const _ServiceTile({required this.service, required this.onTap});
 
   final Service service;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final price = (service.priceCents / 100).toStringAsFixed(2);
     return ListTile(
+      onTap: onTap,
       title: Text(service.name),
       subtitle: Text('${service.duration.inMinutes} min'),
       trailing: Text('€$price', style: Theme.of(context).textTheme.titleMedium),

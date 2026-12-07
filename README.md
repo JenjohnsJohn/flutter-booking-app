@@ -18,7 +18,8 @@ status table below is kept honest: only ticked items are in the repository.
 | CI: format, analyze, test | done |
 | Clean Architecture layers and dependency injection (catalogue feature) | done |
 | Android and iOS projects with matching flavours | next |
-| Routing | planned |
+| Routing with `go_router`: catalogue, service details, deep links, unknown locations | done |
+| Auth redirect and bottom navigation | planned |
 | Auth, catalogue search and paging, booking flow | planned |
 | Offline-first storage and sync | planned |
 | English / German localisation, accessibility pass | planned |
@@ -64,13 +65,14 @@ the files hold configuration only and never secrets.
 lib/
   main.dart            composition root: config, dependencies, runApp
   app/                 root widget, AppConfig and Flavor, themes
+    router/            route locations and the go_router configuration
   core/
     di/                service locator (get_it)
   features/
     catalogue/
-      domain/          Service entity, repository contract, use case
+      domain/          Service entity, repository contract, use cases
       data/            DTO, data source, repository implementation
-      presentation/    CatalogueCubit and CataloguePage
+      presentation/    cubits and pages for the catalogue and service details
 test/                  mirrors lib/
 config/                one JSON file per environment
 ```
@@ -107,6 +109,19 @@ flowchart LR
 The catalogue currently reads from an in-memory data source with the same
 shape the API will return; replacing it is one line in the service locator.
 
+## Navigation
+
+| Location | Screen |
+| --- | --- |
+| `/` | Services catalogue |
+| `/services/:serviceId` | Details of one service |
+| anything else | "Page not found" with a way back to the catalogue |
+
+Locations are built in [`app_routes.dart`](lib/app/router/app_routes.dart) and
+wired to pages in [`app_router.dart`](lib/app/router/app_router.dart). A link
+to a service that no longer exists opens the details screen in its "no longer
+available" state instead of failing.
+
 ## Decisions so far
 
 - **`material_ui` instead of `package:flutter/material.dart`.** The SDK copy is
@@ -124,6 +139,13 @@ shape the API will return; replacing it is one line in the service locator.
 - **`get_it` is read only at the composition root.** Classes receive their
   dependencies through constructors, which keeps them testable with plain
   mocks and makes the object graph visible in one file.
+- **Pages do not import the router.** A page reports what the customer did
+  through a callback (`onServiceSelected`, `onBackToCatalogue`) and
+  `app_router.dart` decides where that leads. Pages are tested with a plain
+  `MaterialApp`, and navigation is tested once, through the real router.
+- **The details screen loads by id, not from an object passed along.** The
+  same code path serves a tap in the catalogue and a deep link, so a link
+  cannot show something a tap would not.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
 - **CI pins the Flutter version and enforces the lockfile**, so a green build

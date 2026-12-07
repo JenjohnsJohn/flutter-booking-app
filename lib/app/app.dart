@@ -1,31 +1,54 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/di/service_locator.dart';
-import '../features/catalogue/presentation/cubit/catalogue_cubit.dart';
-import '../features/catalogue/presentation/pages/catalogue_page.dart';
 import 'config/app_config.dart';
+import 'router/app_router.dart';
+import 'router/app_routes.dart';
 import 'theme/app_theme.dart';
 
 /// Root widget. Takes its [AppConfig] as a parameter so tests can pump the
 /// app with any flavour without touching compile-time defines.
-class BookingApp extends StatelessWidget {
-  const BookingApp({required this.config, super.key});
+class BookingApp extends StatefulWidget {
+  const BookingApp({
+    required this.config,
+    this.initialLocation = AppRoutes.catalogue,
+    super.key,
+  });
 
   final AppConfig config;
 
+  /// Where the app starts. Tests use it to open a screen the way a deep
+  /// link would.
+  final String initialLocation;
+
+  @override
+  State<BookingApp> createState() => _BookingAppState();
+}
+
+class _BookingAppState extends State<BookingApp> {
+  // Created once: the router holds the navigation stack and must survive
+  // rebuilds of the root widget.
+  late final GoRouter _router = createAppRouter(
+    widget.config,
+    initialLocation: widget.initialLocation,
+  );
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    final config = widget.config;
+    return MaterialApp.router(
       title: config.appName,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       debugShowCheckedModeBanner: false,
+      routerConfig: _router,
       builder: (context, child) => _FlavorBanner(config: config, child: child!),
-      home: BlocProvider(
-        create: (_) => sl<CatalogueCubit>()..load(),
-        child: CataloguePage(title: config.appName),
-      ),
     );
   }
 }
