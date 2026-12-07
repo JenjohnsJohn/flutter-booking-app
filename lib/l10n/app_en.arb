@@ -1,0 +1,61 @@
+{
+  "@@locale": "en",
+  "actionRetry": "Try again",
+  "@actionRetry": {
+    "description": "Button that repeats a load that failed."
+  },
+  "actionBrowseServices": "Browse services",
+  "@actionBrowseServices": {
+    "description": "Button that leads from a dead end back to the list of services."
+  },
+  "catalogueEmpty": "No services are available right now.",
+  "@catalogueEmpty": {
+    "description": "Shown instead of the list when there is nothing to book."
+  },
+  "catalogueLoadFailed": "The services could not be loaded.",
+  "@catalogueLoadFailed": {
+    "description": "Shown when loading the list of services failed."
+  },
+  "serviceTitleFallback": "Service",
+  "@serviceTitleFallback": {
+    "description": "App bar title of the service screen while the service name is not known."
+  },
+  "serviceNoLongerAvailable": "This service is no longer available.",
+  "@serviceNoLongerAvailable": {
+    "description": "Shown when a link points to a service that cannot be booked any more."
+  },
+  "serviceLoadFailed": "The service could not be loaded.",
+  "@serviceLoadFailed": {
+    "description": "Shown when loading a single service failed."
+  },
+  "serviceDuration": "{minutes} min",
+  "@serviceDuration": {
+    "description": "How long a service takes, in minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "servicePrice": "{price}",
+  "@servicePrice": {
+    "description": "Price of a service in euros, formatted for the current locale.",
+    "placeholders": {
+      "price": {
+        "type": "double",
+        "format": "simpleCurrency",
+        "optionalParameters": {
+          "name": "EUR"
+        }
+      }
+    }
+  },
+  "pageNotFoundTitle": "Page not found",
+  "@pageNotFoundTitle": {
+    "description": "App bar title for a location that matches no screen."
+  },
+  "pageNotFoundMessage": "This page does not exist.",
+  "@pageNotFoundMessage": {
+    "description": "Explains that a link led nowhere, for example because it is outdated."
+  }
+}
