@@ -68,6 +68,48 @@
       }
     }
   },
+  "actionSeeAvailableTimes": "See available times",
+  "@actionSeeAvailableTimes": {
+    "description": "Button on the service screen that opens the list of free appointment times."
+  },
+  "slotsTitle": "Available times",
+  "@slotsTitle": {
+    "description": "App bar title of the screen that lists the free appointment times of a service."
+  },
+  "slotsEmpty": "No free times in the next {days} days.",
+  "@slotsEmpty": {
+    "description": "Shown instead of the list when every appointment time in the booking window is taken.",
+    "placeholders": {
+      "days": {
+        "type": "int",
+        "example": "7"
+      }
+    }
+  },
+  "slotsLoadFailed": "The available times could not be loaded.",
+  "@slotsLoadFailed": {
+    "description": "Shown when loading the free appointment times failed."
+  },
+  "slotDay": "{day}",
+  "@slotDay": {
+    "description": "Heading above the free times of one day: weekday and full date.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "yMMMMEEEEd"
+      }
+    }
+  },
+  "slotTime": "{time}",
+  "@slotTime": {
+    "description": "Start time of one free appointment, in the clock format of the locale.",
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
   "pageNotFoundTitle": "Page not found",
   "@pageNotFoundTitle": {
     "description": "App bar title for a location that matches no screen."
