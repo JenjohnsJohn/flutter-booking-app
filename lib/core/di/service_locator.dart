@@ -1,0 +1,32 @@
+import 'package:get_it/get_it.dart';
+
+import '../../app/config/app_config.dart';
+import '../../features/catalogue/data/datasources/catalogue_data_source.dart';
+import '../../features/catalogue/data/repositories/catalogue_repository_impl.dart';
+import '../../features/catalogue/domain/repositories/catalogue_repository.dart';
+import '../../features/catalogue/domain/usecases/get_bookable_services.dart';
+import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
+
+/// The app's service locator. Only the composition root (this file,
+/// `main.dart` and the root widget) may read from it; everything else gets
+/// its dependencies through constructors.
+final GetIt sl = GetIt.instance;
+
+/// Registers the object graph. Called once from `main` before `runApp`.
+///
+/// Dependencies point inwards: presentation -> domain <- data.
+void configureDependencies(AppConfig config) {
+  sl
+    ..registerSingleton<AppConfig>(config)
+    // Data
+    ..registerLazySingleton<CatalogueDataSource>(
+      InMemoryCatalogueDataSource.new,
+    )
+    ..registerLazySingleton<CatalogueRepository>(
+      () => CatalogueRepositoryImpl(sl()),
+    )
+    // Domain
+    ..registerFactory(() => GetBookableServices(sl()))
+    // Presentation
+    ..registerFactory(() => CatalogueCubit(sl()));
+}
