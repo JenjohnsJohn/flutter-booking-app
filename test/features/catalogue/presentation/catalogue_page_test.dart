@@ -12,8 +12,12 @@ class _MockCatalogueCubit extends MockCubit<CatalogueState>
 
 void main() {
   late _MockCatalogueCubit cubit;
+  late List<Service> selected;
 
-  setUp(() => cubit = _MockCatalogueCubit());
+  setUp(() {
+    cubit = _MockCatalogueCubit();
+    selected = [];
+  });
 
   Future<void> pumpPage(WidgetTester tester, CatalogueState state) {
     when(() => cubit.state).thenReturn(state);
@@ -21,7 +25,10 @@ void main() {
       MaterialApp(
         home: BlocProvider<CatalogueCubit>.value(
           value: cubit,
-          child: const CataloguePage(title: 'Booking'),
+          child: CataloguePage(
+            title: 'Booking',
+            onServiceSelected: selected.add,
+          ),
         ),
       ),
     );
@@ -49,6 +56,20 @@ void main() {
     expect(find.text('Wash'), findsOneWidget);
     expect(find.text('30 min'), findsOneWidget);
     expect(find.text('€19.50'), findsOneWidget);
+  });
+
+  testWidgets('reports the service the customer tapped', (tester) async {
+    const wash = Service(
+      id: 'svc-1',
+      name: 'Wash',
+      duration: Duration(minutes: 30),
+      priceCents: 1950,
+    );
+    await pumpPage(tester, const CatalogueLoaded([wash]));
+
+    await tester.tap(find.text('Wash'));
+
+    expect(selected, [wash]);
   });
 
   testWidgets('explains an empty catalogue', (tester) async {
