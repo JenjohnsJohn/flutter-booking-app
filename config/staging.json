@@ -1,0 +1,5 @@
+{
+  "FLAVOR": "staging",
+  "APP_NAME": "Booking (staging)",
+  "API_BASE_URL": "https://api.staging.example.com"
+}
