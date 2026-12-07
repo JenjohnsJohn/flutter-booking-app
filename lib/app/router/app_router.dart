@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/di/service_locator.dart';
+import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
+import '../../features/booking/presentation/pages/available_slots_page.dart';
 import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
 import '../../features/catalogue/presentation/cubit/service_details_cubit.dart';
 import '../../features/catalogue/presentation/pages/catalogue_page.dart';
@@ -45,8 +47,20 @@ GoRouter createAppRouter(
             create: (_) => sl<ServiceDetailsCubit>()..load(serviceId),
             child: ServiceDetailsPage(
               serviceId: serviceId,
+              onShowAvailableSlots: () =>
+                  context.push(AppRoutes.availableSlots(serviceId)),
               onBackToCatalogue: () => context.go(AppRoutes.catalogue),
             ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.availableSlotsPattern,
+        builder: (context, state) {
+          final serviceId = state.pathParameters[AppRoutes.serviceIdParam]!;
+          return BlocProvider(
+            create: (_) => sl<AvailableSlotsCubit>()..load(serviceId),
+            child: AvailableSlotsPage(serviceId: serviceId),
           );
         },
       ),
