@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../l10n/l10n.dart';
 import '../../domain/entities/service.dart';
 import '../cubit/service_details_cubit.dart';
 
@@ -20,12 +21,13 @@ class ServiceDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return BlocBuilder<ServiceDetailsCubit, ServiceDetailsState>(
       builder: (context, state) => Scaffold(
         appBar: AppBar(
           title: Text(switch (state) {
             ServiceDetailsLoaded(:final service) => service.name,
-            _ => 'Service',
+            _ => l10n.serviceTitleFallback,
           }),
         ),
         body: switch (state) {
@@ -34,13 +36,13 @@ class ServiceDetailsPage extends StatelessWidget {
           ),
           ServiceDetailsLoaded(:final service) => _Details(service: service),
           ServiceDetailsNotFound() => _Message(
-            text: 'This service is no longer available.',
-            actionLabel: 'Browse services',
+            text: l10n.serviceNoLongerAvailable,
+            actionLabel: l10n.actionBrowseServices,
             onAction: onBackToCatalogue,
           ),
           ServiceDetailsFailure() => _Message(
-            text: 'The service could not be loaded.',
-            actionLabel: 'Try again',
+            text: l10n.serviceLoadFailed,
+            actionLabel: l10n.actionRetry,
             onAction: () => context.read<ServiceDetailsCubit>().load(serviceId),
           ),
         },
@@ -56,8 +58,8 @@ class _Details extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
-    final price = (service.priceCents / 100).toStringAsFixed(2);
     return ListView(
       padding: const .all(24),
       children: [
@@ -66,12 +68,12 @@ class _Details extends StatelessWidget {
         ListTile(
           contentPadding: .zero,
           leading: const Icon(Icons.schedule),
-          title: Text('${service.duration.inMinutes} min'),
+          title: Text(l10n.serviceDuration(service.duration.inMinutes)),
         ),
         ListTile(
           contentPadding: .zero,
           leading: const Icon(Icons.payments_outlined),
-          title: Text('€$price'),
+          title: Text(l10n.servicePrice(service.priceCents / 100)),
         ),
       ],
     );

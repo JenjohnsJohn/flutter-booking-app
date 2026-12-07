@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../../helpers/localized_app.dart';
+
 class _MockServiceDetailsCubit extends MockCubit<ServiceDetailsState>
     implements ServiceDetailsCubit {}
 
@@ -19,10 +21,15 @@ void main() {
     backToCatalogueCalls = 0;
   });
 
-  Future<void> pumpPage(WidgetTester tester, ServiceDetailsState state) {
+  Future<void> pumpPage(
+    WidgetTester tester,
+    ServiceDetailsState state, {
+    Locale locale = const Locale('en'),
+  }) {
     when(() => cubit.state).thenReturn(state);
     return tester.pumpWidget(
-      MaterialApp(
+      localizedApp(
+        locale: locale,
         home: BlocProvider<ServiceDetailsCubit>.value(
           value: cubit,
           child: ServiceDetailsPage(
@@ -67,6 +74,21 @@ void main() {
     await tester.tap(find.text('Browse services'));
 
     expect(backToCatalogueCalls, 1);
+  });
+
+  testWidgets('explains a retired service in German', (tester) async {
+    await pumpPage(
+      tester,
+      const ServiceDetailsNotFound(),
+      locale: const Locale('de'),
+    );
+
+    expect(find.widgetWithText(AppBar, 'Leistung'), findsOneWidget);
+    expect(
+      find.text('Diese Leistung ist nicht mehr verfügbar.'),
+      findsOneWidget,
+    );
+    expect(find.text('Leistungen ansehen'), findsOneWidget);
   });
 
   testWidgets('retries the same service after a failure', (tester) async {

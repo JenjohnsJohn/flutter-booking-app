@@ -22,7 +22,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Auth redirect and bottom navigation | planned |
 | Auth, catalogue search and paging, booking flow | planned |
 | Offline-first storage and sync | planned |
-| English / German localisation, accessibility pass | planned |
+| English / German localisation: app strings, durations, prices | done |
+| Accessibility pass | planned |
 
 ## Run it
 
@@ -32,6 +33,9 @@ Requires Flutter 3.50 or newer.
 flutter pub get
 flutter test
 ```
+
+`flutter pub get` also generates the localisation classes into
+`lib/l10n/generated/`, which is not checked in.
 
 The Android and iOS projects are not checked in yet, so until they land,
 generate them locally before `flutter run`:
@@ -68,6 +72,7 @@ lib/
     router/            route locations and the go_router configuration
   core/
     di/                service locator (get_it)
+  l10n/                app_en.arb (template), app_de.arb, `context.l10n`
   features/
     catalogue/
       domain/          Service entity, repository contract, use cases
@@ -122,6 +127,22 @@ wired to pages in [`app_router.dart`](lib/app/router/app_router.dart). A link
 to a service that no longer exists opens the details screen in its "no longer
 available" state instead of failing.
 
+## Localisation
+
+The app ships in English and German and follows the device language. Strings
+live in [`lib/l10n/app_en.arb`](lib/l10n/app_en.arb) (the template, with a
+description per message) and [`app_de.arb`](lib/l10n/app_de.arb); widgets
+read them through `context.l10n`.
+
+To add a string, add it to both ARB files and run `flutter pub get`. To add a
+language, add `app_<code>.arb`.
+
+- Durations and prices are messages with placeholders, so number and currency
+  formats follow the locale: `€19.50` in English, `19,50 €` in German.
+- Service names come from the backend and are shown as delivered.
+- Any other device language gets English (`preferred-supported-locales` in
+  [`l10n.yaml`](l10n.yaml)).
+
 ## Decisions so far
 
 - **`material_ui` instead of `package:flutter/material.dart`.** The SDK copy is
@@ -148,6 +169,15 @@ available" state instead of failing.
   cannot show something a tap would not.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
+- **Generated localisation code is not checked in.** `flutter pub get`
+  writes it, so the ARB files stay the single source and no pull request
+  carries generated diffs. A test compares the keys of both ARB files,
+  because gen-l10n only warns about a missing translation and would ship
+  the English text.
+- **English is the fallback language, set explicitly.** Flutter falls back to
+  the first supported locale and the generated list is alphabetical, which
+  would have given German to every other language. A test with a French
+  device locale covers it.
 - **CI pins the Flutter version and enforces the lockfile**, so a green build
   means the same thing on every machine.
 

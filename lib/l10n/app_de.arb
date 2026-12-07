@@ -1,0 +1,14 @@
+{
+  "@@locale": "de",
+  "actionRetry": "Erneut versuchen",
+  "actionBrowseServices": "Leistungen ansehen",
+  "catalogueEmpty": "Zurzeit sind keine Leistungen verfügbar.",
+  "catalogueLoadFailed": "Die Leistungen konnten nicht geladen werden.",
+  "serviceTitleFallback": "Leistung",
+  "serviceNoLongerAvailable": "Diese Leistung ist nicht mehr verfügbar.",
+  "serviceLoadFailed": "Die Leistung konnte nicht geladen werden.",
+  "serviceDuration": "{minutes} Min.",
+  "servicePrice": "{price}",
+  "pageNotFoundTitle": "Seite nicht gefunden",
+  "pageNotFoundMessage": "Diese Seite gibt es nicht."
+}

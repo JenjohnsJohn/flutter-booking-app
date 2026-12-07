@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../../helpers/localized_app.dart';
+
 class _MockCatalogueCubit extends MockCubit<CatalogueState>
     implements CatalogueCubit {}
 
@@ -19,10 +21,15 @@ void main() {
     selected = [];
   });
 
-  Future<void> pumpPage(WidgetTester tester, CatalogueState state) {
+  Future<void> pumpPage(
+    WidgetTester tester,
+    CatalogueState state, {
+    Locale locale = const Locale('en'),
+  }) {
     when(() => cubit.state).thenReturn(state);
     return tester.pumpWidget(
-      MaterialApp(
+      localizedApp(
+        locale: locale,
         home: BlocProvider<CatalogueCubit>.value(
           value: cubit,
           child: CataloguePage(
@@ -58,6 +65,27 @@ void main() {
     expect(find.text('€19.50'), findsOneWidget);
   });
 
+  testWidgets('formats duration and price for German customers', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      const CatalogueLoaded([
+        Service(
+          id: 'svc-1',
+          name: 'Wash',
+          duration: Duration(minutes: 30),
+          priceCents: 1950,
+        ),
+      ]),
+      locale: const Locale('de'),
+    );
+
+    expect(find.text('30 Min.'), findsOneWidget);
+    // intl separates amount and symbol with a no-break space.
+    expect(find.text('19,50\u00A0€'), findsOneWidget);
+  });
+
   testWidgets('reports the service the customer tapped', (tester) async {
     const wash = Service(
       id: 'svc-1',
@@ -85,5 +113,19 @@ void main() {
     await tester.tap(find.text('Try again'));
 
     verify(() => cubit.load()).called(1);
+  });
+
+  testWidgets('offers the retry in German', (tester) async {
+    await pumpPage(
+      tester,
+      const CatalogueFailure(),
+      locale: const Locale('de'),
+    );
+
+    expect(
+      find.text('Die Leistungen konnten nicht geladen werden.'),
+      findsOneWidget,
+    );
+    expect(find.text('Erneut versuchen'), findsOneWidget);
   });
 }

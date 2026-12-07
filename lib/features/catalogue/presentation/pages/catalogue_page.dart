@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../l10n/l10n.dart';
 import '../../domain/entities/service.dart';
 import '../cubit/catalogue_cubit.dart';
 
@@ -20,6 +21,7 @@ class CataloguePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: BlocBuilder<CatalogueCubit, CatalogueState>(
@@ -27,8 +29,9 @@ class CataloguePage extends StatelessWidget {
           CatalogueLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          CatalogueLoaded(:final services) when services.isEmpty =>
-            const _Message(text: 'No services are available right now.'),
+          CatalogueLoaded(:final services) when services.isEmpty => _Message(
+            text: l10n.catalogueEmpty,
+          ),
           CatalogueLoaded(:final services) => ListView.separated(
             itemCount: services.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
@@ -41,7 +44,7 @@ class CataloguePage extends StatelessWidget {
             },
           ),
           CatalogueFailure() => _Message(
-            text: 'The services could not be loaded.',
+            text: l10n.catalogueLoadFailed,
             onRetry: context.read<CatalogueCubit>().load,
           ),
         },
@@ -58,12 +61,15 @@ class _ServiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final price = (service.priceCents / 100).toStringAsFixed(2);
+    final l10n = context.l10n;
     return ListTile(
       onTap: onTap,
       title: Text(service.name),
-      subtitle: Text('${service.duration.inMinutes} min'),
-      trailing: Text('€$price', style: Theme.of(context).textTheme.titleMedium),
+      subtitle: Text(l10n.serviceDuration(service.duration.inMinutes)),
+      trailing: Text(
+        l10n.servicePrice(service.priceCents / 100),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
     );
   }
 }
@@ -85,7 +91,10 @@ class _Message extends StatelessWidget {
             Text(text, textAlign: .center),
             if (onRetry != null) ...[
               const SizedBox(height: 16),
-              FilledButton(onPressed: onRetry, child: const Text('Try again')),
+              FilledButton(
+                onPressed: onRetry,
+                child: Text(context.l10n.actionRetry),
+              ),
             ],
           ],
         ),
