@@ -16,6 +16,24 @@
   "@catalogueLoadFailed": {
     "description": "Shown when loading the list of services failed."
   },
+  "catalogueSearchHint": "Search services",
+  "@catalogueSearchHint": {
+    "description": "Hint inside the empty search field above the list of services."
+  },
+  "catalogueNoMatches": "No services match “{query}”.",
+  "@catalogueNoMatches": {
+    "description": "Shown instead of the list when the search finds nothing.",
+    "placeholders": {
+      "query": {
+        "type": "String",
+        "example": "wax"
+      }
+    }
+  },
+  "actionClearSearch": "Clear search",
+  "@actionClearSearch": {
+    "description": "Tooltip of the button that empties the search field."
+  },
   "serviceTitleFallback": "Service",
   "@serviceTitleFallback": {
     "description": "App bar title of the service screen while the service name is not known."
