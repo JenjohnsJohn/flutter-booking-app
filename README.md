@@ -16,9 +16,10 @@ status table below is kept honest: only ticked items are in the repository.
 | Environment config for dev / staging / prod | done |
 | Light and dark theme | done |
 | CI: format, analyze, test | done |
+| Clean Architecture layers and dependency injection (catalogue feature) | done |
 | Android and iOS projects with matching flavours | next |
-| Routing, dependency injection, feature layers | planned |
-| Auth, services catalogue, booking flow | planned |
+| Routing | planned |
+| Auth, catalogue search and paging, booking flow | planned |
 | Offline-first storage and sync | planned |
 | English / German localisation, accessibility pass | planned |
 
@@ -61,19 +62,50 @@ the files hold configuration only and never secrets.
 
 ```
 lib/
-  main.dart            entry point: reads AppConfig, starts the app
-  app/
-    app.dart           root widget, flavour banner
-    config/            AppConfig and Flavor
-    theme/             light and dark themes
+  main.dart            composition root: config, dependencies, runApp
+  app/                 root widget, AppConfig and Flavor, themes
+  core/
+    di/                service locator (get_it)
   features/
-    home/presentation  placeholder landing screen
+    catalogue/
+      domain/          Service entity, repository contract, use case
+      data/            DTO, data source, repository implementation
+      presentation/    CatalogueCubit and CataloguePage
 test/                  mirrors lib/
 config/                one JSON file per environment
 ```
 
-Features are grouped feature-first; each one will get `domain`, `data` and
-`presentation` layers as it is built.
+## Architecture
+
+Code is grouped feature-first, and every feature has three layers.
+Dependencies point inwards only:
+
+```mermaid
+flowchart LR
+  subgraph presentation
+    Page[CataloguePage] --> Cubit[CatalogueCubit]
+  end
+  subgraph domain
+    UseCase[GetBookableServices] --> Contract[CatalogueRepository]
+    Entity[Service]
+  end
+  subgraph data
+    Impl[CatalogueRepositoryImpl] --> Source[CatalogueDataSource]
+    Impl --> Dto[ServiceDto]
+  end
+  Cubit --> UseCase
+  Impl -. implements .-> Contract
+```
+
+- **domain** is plain Dart: entities, the repository contract and use cases.
+  It imports neither Flutter nor the data layer.
+- **data** implements the contract. DTOs absorb the wire format, and every
+  low-level error leaves the layer as a `CatalogueException`.
+- **presentation** talks to use cases through a Cubit and renders sealed
+  states with an exhaustive `switch`.
+
+The catalogue currently reads from an in-memory data source with the same
+shape the API will return; replacing it is one line in the service locator.
 
 ## Decisions so far
 
@@ -86,6 +118,14 @@ Features are grouped feature-first; each one will get `domain`, `data` and
   the app with any flavour without touching compile-time defines.
 - **Non-production builds carry a banner with the flavour name**, so a tester
   can always tell which backend the build on their phone talks to.
+- **Business rules live in use cases.** "Only active services, sorted by name"
+  is in `GetBookableServices`, not in a widget or a repository, so every
+  screen applies it the same way and it is tested without Flutter.
+- **`get_it` is read only at the composition root.** Classes receive their
+  dependencies through constructors, which keeps them testable with plain
+  mocks and makes the object graph visible in one file.
+- **Prices are integers in the smallest currency unit.** No floating-point
+  rounding in calculations; formatting happens at the edge.
 - **CI pins the Flutter version and enforces the lockfile**, so a green build
   means the same thing on every machine.
 
