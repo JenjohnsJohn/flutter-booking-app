@@ -1,6 +1,9 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/home/presentation/home_page.dart';
+import '../core/di/service_locator.dart';
+import '../features/catalogue/presentation/cubit/catalogue_cubit.dart';
+import '../features/catalogue/presentation/pages/catalogue_page.dart';
 import 'config/app_config.dart';
 import 'theme/app_theme.dart';
 
@@ -19,7 +22,10 @@ class BookingApp extends StatelessWidget {
       darkTheme: AppTheme.dark,
       debugShowCheckedModeBanner: false,
       builder: (context, child) => _FlavorBanner(config: config, child: child!),
-      home: HomePage(config: config),
+      home: BlocProvider(
+        create: (_) => sl<CatalogueCubit>()..load(),
+        child: CataloguePage(title: config.appName),
+      ),
     );
   }
 }
