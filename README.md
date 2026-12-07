@@ -21,9 +21,11 @@ status table below is kept honest: only ticked items are in the repository.
 | Routing with `go_router`: catalogue, service details, deep links, unknown locations | done |
 | Auth redirect and bottom navigation | planned |
 | Catalogue search by name | done |
-| Auth, server-side search and paging, booking flow | planned |
+| Free times of a service for the next seven days | done |
+| Booking a time: confirmation, cancel, reschedule | next |
+| Auth, server-side search and paging | planned |
 | Offline-first storage and sync | planned |
-| English / German localisation: app strings, durations, prices | done |
+| English / German localisation: app strings, durations, prices, dates, times | done |
 | Accessibility pass | planned |
 
 ## Run it
@@ -79,6 +81,10 @@ lib/
       domain/          Service entity, repository contract, use cases
       data/            DTO, data source, repository implementation
       presentation/    cubits and pages for the catalogue and service details
+    booking/
+      domain/          TimeSlot entity, repository contract, GetAvailableSlots
+      data/            data source, repository implementation
+      presentation/    cubit and page for the free times of a service
 test/                  mirrors lib/
 config/                one JSON file per environment
 ```
@@ -112,8 +118,9 @@ flowchart LR
 - **presentation** talks to use cases through a Cubit and renders sealed
   states with an exhaustive `switch`.
 
-The catalogue currently reads from an in-memory data source with the same
-shape the API will return; replacing it is one line in the service locator.
+The catalogue and the schedule currently read from in-memory data sources
+with the same shape the API will return; replacing one is a single line in
+the service locator.
 
 ## Navigation
 
@@ -121,6 +128,7 @@ shape the API will return; replacing it is one line in the service locator.
 | --- | --- |
 | `/` | Services catalogue |
 | `/services/:serviceId` | Details of one service |
+| `/services/:serviceId/times` | Free times of that service |
 | anything else | "Page not found" with a way back to the catalogue |
 
 Locations are built in [`app_routes.dart`](lib/app/router/app_routes.dart) and
@@ -140,6 +148,9 @@ language, add `app_<code>.arb`.
 
 - Durations and prices are messages with placeholders, so number and currency
   formats follow the locale: `€19.50` in English, `19,50 €` in German.
+- Dates and times are messages with `DateTime` placeholders: a day heading
+  reads `Tuesday, December 8, 2026` or `Dienstag, 8. Dezember 2026`, a start
+  time `2:30 PM` or `14:30`.
 - Service names come from the backend and are shown as delivered.
 - Any other device language gets English (`preferred-supported-locales` in
   [`l10n.yaml`](l10n.yaml)).
@@ -177,6 +188,18 @@ language, add `app_<code>.arb`.
   server-side search and arrive with it.
 - **The search field owns its text.** The cubit hears about changes but never
   writes back into the field, so a rebuild cannot move the cursor.
+- **What counts as a bookable time is a use case.** `GetAvailableSlots`
+  offers a slot when it is free, starts at least 30 minutes from now and
+  lies within the next seven days. It passes that range to the repository
+  and applies it again to the answer, so the screen shows the same times
+  whether or not a backend filters exactly.
+- **The clock is a parameter.** `GetAvailableSlots` takes `now` as a function
+  that defaults to `DateTime.now`, so its tests run against a fixed Tuesday
+  morning instead of the day the build happens to run.
+- **Start times are converted to the device's time zone at the data
+  boundary.** The repository parses the ISO 8601 string and calls
+  `toLocal()`, so every layer above it works with local times and a
+  backend that answers in UTC needs no change in the app.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
 - **Generated localisation code is not checked in.** `flutter pub get`
