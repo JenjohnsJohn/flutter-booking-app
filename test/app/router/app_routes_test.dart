@@ -12,4 +12,11 @@ void main() {
   test('encodes ids so they stay a single path segment', () {
     expect(AppRoutes.serviceDetails('a/b c'), '/services/a%2Fb%20c');
   });
+
+  test('builds the free-times location below the service', () {
+    expect(
+      AppRoutes.availableSlots('svc-wash-basic'),
+      '/services/svc-wash-basic/times',
+    );
+  });
 }
