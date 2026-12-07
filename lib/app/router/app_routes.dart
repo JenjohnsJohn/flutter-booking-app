@@ -16,4 +16,10 @@ abstract final class AppRoutes {
   /// percent-encoded, so ids with reserved characters still round-trip.
   static String serviceDetails(String id) =>
       '/services/${Uri.encodeComponent(id)}';
+
+  /// Route pattern for the free times of one service.
+  static const String availableSlotsPattern = '$serviceDetailsPattern/times';
+
+  /// Location of the free times of the service with [id].
+  static String availableSlots(String id) => '${serviceDetails(id)}/times';
 }
