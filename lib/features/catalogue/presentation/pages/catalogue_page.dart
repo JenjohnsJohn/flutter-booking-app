@@ -5,7 +5,7 @@ import '../../../../l10n/l10n.dart';
 import '../../domain/entities/service.dart';
 import '../cubit/catalogue_cubit.dart';
 
-/// Lists the services a customer can book.
+/// Lists the services a customer can book and lets them search by name.
 class CataloguePage extends StatelessWidget {
   const CataloguePage({
     required this.title,
@@ -32,22 +32,85 @@ class CataloguePage extends StatelessWidget {
           CatalogueLoaded(:final services) when services.isEmpty => _Message(
             text: l10n.catalogueEmpty,
           ),
-          CatalogueLoaded(:final services) => ListView.separated(
-            itemCount: services.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (_, index) {
-              final service = services[index];
-              return _ServiceTile(
-                service: service,
-                onTap: () => onServiceSelected(service),
-              );
-            },
+          CatalogueLoaded(:final query, :final matches) => Column(
+            children: [
+              _SearchField(onChanged: context.read<CatalogueCubit>().search),
+              Expanded(
+                child: matches.isEmpty
+                    ? _Message(text: l10n.catalogueNoMatches(query.trim()))
+                    : ListView.separated(
+                        itemCount: matches.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, index) {
+                          final service = matches[index];
+                          return _ServiceTile(
+                            service: service,
+                            onTap: () => onServiceSelected(service),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
           CatalogueFailure() => _Message(
             text: l10n.catalogueLoadFailed,
             onRetry: context.read<CatalogueCubit>().load,
           ),
         },
+      ),
+    );
+  }
+}
+
+/// Search box above the list. It owns the text; the cubit only hears about
+/// changes, so a rebuild never moves the cursor.
+class _SearchField extends StatefulWidget {
+  const _SearchField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _controller.clear();
+    widget.onChanged('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const .fromLTRB(16, 12, 16, 8),
+      child: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) => TextField(
+          controller: _controller,
+          onChanged: widget.onChanged,
+          textInputAction: .search,
+          decoration: InputDecoration(
+            hintText: l10n.catalogueSearchHint,
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _controller.text.isEmpty
+                ? null
+                : IconButton(
+                    onPressed: _clear,
+                    tooltip: l10n.actionClearSearch,
+                    icon: const Icon(Icons.clear),
+                  ),
+            border: const OutlineInputBorder(),
+          ),
+        ),
       ),
     );
   }
