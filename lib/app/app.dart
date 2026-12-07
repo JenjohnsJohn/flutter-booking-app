@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import 'config/app_config.dart';
 import 'router/app_router.dart';
 import 'router/app_routes.dart';
@@ -47,6 +48,8 @@ class _BookingAppState extends State<BookingApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: _router,
       builder: (context, child) => _FlavorBanner(config: config, child: child!),
     );
