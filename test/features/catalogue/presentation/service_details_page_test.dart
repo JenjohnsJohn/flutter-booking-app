@@ -14,10 +14,12 @@ class _MockServiceDetailsCubit extends MockCubit<ServiceDetailsState>
 
 void main() {
   late _MockServiceDetailsCubit cubit;
+  late int showAvailableSlotsCalls;
   late int backToCatalogueCalls;
 
   setUp(() {
     cubit = _MockServiceDetailsCubit();
+    showAvailableSlotsCalls = 0;
     backToCatalogueCalls = 0;
   });
 
@@ -34,6 +36,7 @@ void main() {
           value: cubit,
           child: ServiceDetailsPage(
             serviceId: 'svc-1',
+            onShowAvailableSlots: () => showAvailableSlotsCalls++,
             onBackToCatalogue: () => backToCatalogueCalls++,
           ),
         ),
@@ -63,6 +66,24 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Wash'), findsOneWidget);
     expect(find.text('30 min'), findsOneWidget);
     expect(find.text('€19.50'), findsOneWidget);
+  });
+
+  testWidgets('asks for the free times of the service', (tester) async {
+    await pumpPage(
+      tester,
+      const ServiceDetailsLoaded(
+        Service(
+          id: 'svc-1',
+          name: 'Wash',
+          duration: Duration(minutes: 30),
+          priceCents: 1950,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('See available times'));
+
+    expect(showAvailableSlotsCalls, 1);
   });
 
   testWidgets('leads back to the catalogue when the service is gone', (

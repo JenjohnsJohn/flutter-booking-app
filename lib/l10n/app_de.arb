@@ -12,6 +12,12 @@
   "serviceLoadFailed": "Die Leistung konnte nicht geladen werden.",
   "serviceDuration": "{minutes} Min.",
   "servicePrice": "{price}",
+  "actionSeeAvailableTimes": "Freie Termine ansehen",
+  "slotsTitle": "Freie Termine",
+  "slotsEmpty": "In den nächsten {days} Tagen ist kein Termin frei.",
+  "slotsLoadFailed": "Die freien Termine konnten nicht geladen werden.",
+  "slotDay": "{day}",
+  "slotTime": "{time}",
   "pageNotFoundTitle": "Seite nicht gefunden",
   "pageNotFoundMessage": "Diese Seite gibt es nicht."
 }

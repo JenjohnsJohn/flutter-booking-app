@@ -9,11 +9,15 @@ import '../cubit/service_details_cubit.dart';
 class ServiceDetailsPage extends StatelessWidget {
   const ServiceDetailsPage({
     required this.serviceId,
+    required this.onShowAvailableSlots,
     required this.onBackToCatalogue,
     super.key,
   });
 
   final String serviceId;
+
+  /// Called when the customer asks for the free times of this service.
+  final VoidCallback onShowAvailableSlots;
 
   /// Called when the customer leaves a dead end (service not found). The
   /// page does not know the router; the caller decides where this leads.
@@ -34,7 +38,10 @@ class ServiceDetailsPage extends StatelessWidget {
           ServiceDetailsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          ServiceDetailsLoaded(:final service) => _Details(service: service),
+          ServiceDetailsLoaded(:final service) => _Details(
+            service: service,
+            onShowAvailableSlots: onShowAvailableSlots,
+          ),
           ServiceDetailsNotFound() => _Message(
             text: l10n.serviceNoLongerAvailable,
             actionLabel: l10n.actionBrowseServices,
@@ -52,9 +59,10 @@ class ServiceDetailsPage extends StatelessWidget {
 }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.service});
+  const _Details({required this.service, required this.onShowAvailableSlots});
 
   final Service service;
+  final VoidCallback onShowAvailableSlots;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +82,11 @@ class _Details extends StatelessWidget {
           contentPadding: .zero,
           leading: const Icon(Icons.payments_outlined),
           title: Text(l10n.servicePrice(service.priceCents / 100)),
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: onShowAvailableSlots,
+          child: Text(l10n.actionSeeAvailableTimes),
         ),
       ],
     );
