@@ -4,8 +4,10 @@ import '../../app/config/app_config.dart';
 import '../../features/booking/data/datasources/booking_data_source.dart';
 import '../../features/booking/data/repositories/booking_repository_impl.dart';
 import '../../features/booking/domain/repositories/booking_repository.dart';
+import '../../features/booking/domain/usecases/book_slot.dart';
 import '../../features/booking/domain/usecases/get_available_slots.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
+import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
 import '../../features/catalogue/data/datasources/catalogue_data_source.dart';
 import '../../features/catalogue/data/repositories/catalogue_repository_impl.dart';
 import '../../features/catalogue/domain/repositories/catalogue_repository.dart';
@@ -40,8 +42,10 @@ void configureDependencies(AppConfig config) {
     ..registerFactory(() => GetBookableServices(sl()))
     ..registerFactory(() => GetServiceById(sl()))
     ..registerFactory(() => GetAvailableSlots(sl()))
+    ..registerFactory(() => BookSlot(sl()))
     // Presentation
     ..registerFactory(() => CatalogueCubit(sl()))
     ..registerFactory(() => ServiceDetailsCubit(sl()))
-    ..registerFactory(() => AvailableSlotsCubit(sl()));
+    ..registerFactory(() => AvailableSlotsCubit(sl()))
+    ..registerFactory(() => ConfirmBookingCubit(sl()));
 }

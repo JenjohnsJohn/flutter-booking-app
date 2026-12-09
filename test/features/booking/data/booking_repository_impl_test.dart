@@ -1,5 +1,6 @@
 import 'package:booking_app/features/booking/data/datasources/booking_data_source.dart';
 import 'package:booking_app/features/booking/data/repositories/booking_repository_impl.dart';
+import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,8 +89,71 @@ void main() {
     expect(getSlots(), throwsA(isA<BookingException>()));
   });
 
+  group('booking a time', () {
+    final start = DateTime(2026, 12, 8, 10);
+
+    void givenResponse(Map<String, Object?> response) {
+      when(() => dataSource.createBooking('svc-1', start))
+          .thenAnswer((_) async => response);
+    }
+
+    test('maps the response to a booking in local time', () async {
+      givenResponse({
+        'id': 'bkg-7',
+        'service_id': 'svc-1',
+        'start': start.toUtc().toIso8601String(),
+      });
+
+      final booking = await repository.book('svc-1', start);
+
+      expect(booking, Booking(id: 'bkg-7', serviceId: 'svc-1', start: start));
+      expect(booking.start.isUtc, isFalse);
+    });
+
+    test('reports a conflict as a time that is no longer available', () {
+      when(() => dataSource.createBooking('svc-1', start))
+          .thenThrow(const SlotConflict());
+
+      expect(
+        repository.book('svc-1', start),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+    });
+
+    test('reports a malformed response as a BookingException', () {
+      givenResponse({'id': 7, 'service_id': 'svc-1', 'start': 'soon'});
+
+      expect(
+        repository.book('svc-1', start),
+        throwsA(
+          isA<BookingException>()
+              .having((e) => e, 'type', isNot(isA<SlotUnavailableException>()))
+              .having((e) => e.cause, 'cause', isA<FormatException>()),
+        ),
+      );
+    });
+
+    test('reports a data source failure as a BookingException', () {
+      when(() => dataSource.createBooking('svc-1', start))
+          .thenThrow(Exception('offline'));
+
+      expect(
+        repository.book('svc-1', start),
+        throwsA(
+          isA<BookingException>().having(
+            (e) => e,
+            'type',
+            isNot(isA<SlotUnavailableException>()),
+          ),
+        ),
+      );
+    });
+  });
+
   group('the sample data source', () {
-    const sample = BookingRepositoryImpl(InMemoryBookingDataSource());
+    late BookingRepositoryImpl sample;
+
+    setUp(() => sample = BookingRepositoryImpl(InMemoryBookingDataSource()));
 
     test('matches the wire format and stays inside the range', () async {
       final slots = await sample.getSlots('svc-1', from: _from, to: _to);
@@ -108,6 +172,48 @@ void main() {
       expect(
         slots.where((slot) => slot.start.weekday == DateTime.sunday),
         isEmpty,
+      );
+    });
+
+    test('marks a booked time as taken, for every service', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.firstWhere((slot) => !slot.isTaken);
+
+      final booking = await sample.book('svc-1', free.start);
+
+      expect(booking.serviceId, 'svc-1');
+      expect(booking.start, free.start);
+      final after = await sample.getSlots('svc-2', from: _from, to: _to);
+      expect(
+        after.singleWhere((slot) => slot.start == free.start).isTaken,
+        isTrue,
+      );
+    });
+
+    test('refuses a time that is already taken', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.firstWhere((slot) => !slot.isTaken);
+      final taken = slots.firstWhere((slot) => slot.isTaken);
+      await sample.book('svc-1', free.start);
+
+      expect(
+        sample.book('svc-2', free.start),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+      expect(
+        sample.book('svc-1', taken.start),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+    });
+
+    test('refuses a time that is not on the schedule', () {
+      expect(
+        sample.book('svc-1', DateTime(2026, 12, 8, 10, 20)),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+      expect(
+        sample.book('svc-1', DateTime(2026, 12, 8, 20)),
+        throwsA(isA<SlotUnavailableException>()),
       );
     });
   });

@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
+import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
 import '../../features/booking/presentation/pages/available_slots_page.dart';
+import '../../features/booking/presentation/pages/confirm_booking_page.dart';
 import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
 import '../../features/catalogue/presentation/cubit/service_details_cubit.dart';
 import '../../features/catalogue/presentation/pages/catalogue_page.dart';
@@ -60,7 +62,44 @@ GoRouter createAppRouter(
           final serviceId = state.pathParameters[AppRoutes.serviceIdParam]!;
           return BlocProvider(
             create: (_) => sl<AvailableSlotsCubit>()..load(serviceId),
-            child: AvailableSlotsPage(serviceId: serviceId),
+            // The Builder gives the callback a context below the provider.
+            child: Builder(
+              builder: (context) => AvailableSlotsPage(
+                serviceId: serviceId,
+                onSlotSelected: (slot) async {
+                  final slots = context.read<AvailableSlotsCubit>();
+                  await context.push(
+                    AppRoutes.confirmBooking(serviceId, slot.start),
+                  );
+                  // Back on this screen the list may be out of date: the
+                  // customer may have booked, or the time was taken.
+                  if (!slots.isClosed) await slots.load(serviceId);
+                },
+              ),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.confirmBookingPattern,
+        // A link without a readable start time has nothing to confirm.
+        redirect: (context, state) => _startOf(state) == null
+            ? AppRoutes.availableSlots(
+                state.pathParameters[AppRoutes.serviceIdParam]!,
+              )
+            : null,
+        builder: (context, state) {
+          final serviceId = state.pathParameters[AppRoutes.serviceIdParam]!;
+          return BlocProvider(
+            create: (_) => sl<ConfirmBookingCubit>(),
+            child: ConfirmBookingPage(
+              serviceId: serviceId,
+              start: _startOf(state)!,
+              onDone: () => context.go(AppRoutes.catalogue),
+              onChooseAnotherTime: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.availableSlots(serviceId)),
+            ),
           );
         },
       ),
@@ -70,6 +109,9 @@ GoRouter createAppRouter(
     ),
   );
 }
+
+DateTime? _startOf(GoRouterState state) =>
+    AppRoutes.parseStart(state.uri.queryParameters[AppRoutes.startParam]);
 
 /// Shown for a location no route matches, for example an outdated link.
 class _UnknownLocationPage extends StatelessWidget {

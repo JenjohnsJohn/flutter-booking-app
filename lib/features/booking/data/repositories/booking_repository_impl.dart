@@ -1,3 +1,4 @@
+import '../../domain/entities/booking.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/repositories/booking_repository.dart';
 import '../datasources/booking_data_source.dart';
@@ -24,6 +25,31 @@ class BookingRepositoryImpl implements BookingRepository {
       throw BookingException('Malformed schedule response', cause: error);
     } on Exception catch (error) {
       throw BookingException('Could not load the schedule', cause: error);
+    }
+  }
+
+  @override
+  Future<Booking> book(String serviceId, DateTime start) async {
+    try {
+      final json = await _dataSource.createBooking(serviceId, start);
+      if (json case {
+        'id': final String id,
+        'service_id': final String bookedServiceId,
+        'start': final String bookedStart,
+      }) {
+        return Booking(
+          id: id,
+          serviceId: bookedServiceId,
+          start: DateTime.parse(bookedStart).toLocal(),
+        );
+      }
+      throw FormatException('Unexpected booking payload', json);
+    } on SlotConflict {
+      throw const SlotUnavailableException();
+    } on FormatException catch (error) {
+      throw BookingException('Malformed booking response', cause: error);
+    } on Exception catch (error) {
+      throw BookingException('Could not create the booking', cause: error);
     }
   }
 

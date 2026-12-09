@@ -8,9 +8,16 @@ import '../cubit/available_slots_cubit.dart';
 
 /// Shows the free times of one service, grouped by day.
 class AvailableSlotsPage extends StatelessWidget {
-  const AvailableSlotsPage({required this.serviceId, super.key});
+  const AvailableSlotsPage({
+    required this.serviceId,
+    required this.onSlotSelected,
+    super.key,
+  });
 
   final String serviceId;
+
+  /// Called with the time the customer tapped.
+  final ValueChanged<TimeSlot> onSlotSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +32,10 @@ class AvailableSlotsPage extends StatelessWidget {
           AvailableSlotsLoaded(:final slots) when slots.isEmpty => _Message(
             text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
           ),
-          AvailableSlotsLoaded(:final slots) => _SlotList(slots: slots),
+          AvailableSlotsLoaded(:final slots) => _SlotList(
+            slots: slots,
+            onSlotSelected: onSlotSelected,
+          ),
           AvailableSlotsFailure() => _Message(
             text: l10n.slotsLoadFailed,
             actionLabel: l10n.actionRetry,
@@ -38,10 +48,11 @@ class AvailableSlotsPage extends StatelessWidget {
 }
 
 class _SlotList extends StatelessWidget {
-  const _SlotList({required this.slots});
+  const _SlotList({required this.slots, required this.onSlotSelected});
 
   /// Sorted by start time.
   final List<TimeSlot> slots;
+  final ValueChanged<TimeSlot> onSlotSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +82,8 @@ class _SlotList extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.schedule),
               title: Text(l10n.slotTime(slot.start)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onSlotSelected(slot),
             ),
           ],
         );

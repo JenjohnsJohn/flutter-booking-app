@@ -21,8 +21,12 @@ final _loaded = AvailableSlotsLoaded([
 
 void main() {
   late _MockAvailableSlotsCubit cubit;
+  late List<TimeSlot> selected;
 
-  setUp(() => cubit = _MockAvailableSlotsCubit());
+  setUp(() {
+    cubit = _MockAvailableSlotsCubit();
+    selected = [];
+  });
 
   Future<void> pumpPage(
     WidgetTester tester,
@@ -35,7 +39,10 @@ void main() {
         locale: locale,
         home: BlocProvider<AvailableSlotsCubit>.value(
           value: cubit,
-          child: const AvailableSlotsPage(serviceId: 'svc-1'),
+          child: AvailableSlotsPage(
+            serviceId: 'svc-1',
+            onSlotSelected: selected.add,
+          ),
         ),
       ),
     );
@@ -55,6 +62,14 @@ void main() {
     expect(find.text('Wednesday, December 9, 2026'), findsOneWidget);
     expect(find.text('9:00 AM'), findsNWidgets(2));
     expect(find.text('2:30 PM'), findsOneWidget);
+  });
+
+  testWidgets('reports the time the customer taps', (tester) async {
+    await pumpPage(tester, _loaded);
+
+    await tester.tap(find.text('2:30\u202fPM'));
+
+    expect(selected, [TimeSlot(start: DateTime(2026, 12, 8, 14, 30))]);
   });
 
   testWidgets('uses German dates and the 24-hour clock in German', (

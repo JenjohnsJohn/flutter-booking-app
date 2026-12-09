@@ -1,6 +1,8 @@
+import '../entities/booking.dart';
 import '../entities/time_slot.dart';
 
-/// Thrown when the schedule cannot be loaded or understood.
+/// Thrown when the schedule cannot be loaded or understood, or a booking
+/// cannot be made.
 class BookingException implements Exception {
   const BookingException(this.message, {this.cause});
 
@@ -9,6 +11,13 @@ class BookingException implements Exception {
 
   @override
   String toString() => 'BookingException: $message';
+}
+
+/// Thrown when a time cannot be booked any more: someone else took it, or it
+/// is now too close. Trying the same time again cannot succeed, so the
+/// customer has to pick another one.
+class SlotUnavailableException extends BookingException {
+  const SlotUnavailableException() : super('The time is no longer available');
 }
 
 /// The domain's view of the schedule. Implemented in the data layer.
@@ -23,4 +32,11 @@ abstract interface class BookingRepository {
     required DateTime from,
     required DateTime to,
   });
+
+  /// Books the service with [serviceId] at [start] and returns the
+  /// confirmed booking.
+  ///
+  /// Throws a [SlotUnavailableException] when the time is not free, and a
+  /// [BookingException] on any other failure.
+  Future<Booking> book(String serviceId, DateTime start);
 }
