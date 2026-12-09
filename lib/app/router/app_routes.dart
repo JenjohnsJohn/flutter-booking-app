@@ -22,4 +22,23 @@ abstract final class AppRoutes {
 
   /// Location of the free times of the service with [id].
   static String availableSlots(String id) => '${serviceDetails(id)}/times';
+
+  /// Query parameter that carries the chosen start time.
+  static const String startParam = 'start';
+
+  /// Route pattern for confirming a booking.
+  static const String confirmBookingPattern = '$availableSlotsPattern/confirm';
+
+  /// Location for confirming a booking of the service with [id] at [start].
+  /// The time travels as a UTC timestamp, so the location means the same
+  /// instant on a device in another time zone.
+  static String confirmBooking(String id, DateTime start) {
+    final time = Uri.encodeQueryComponent(start.toUtc().toIso8601String());
+    return '${availableSlots(id)}/confirm?$startParam=$time';
+  }
+
+  /// Reads a start time written by [confirmBooking] back into local time.
+  /// Returns null when [value] is missing or not a timestamp.
+  static DateTime? parseStart(String? value) =>
+      value == null ? null : DateTime.tryParse(value)?.toLocal();
 }
