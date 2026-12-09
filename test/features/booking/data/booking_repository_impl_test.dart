@@ -150,6 +150,72 @@ void main() {
     });
   });
 
+  group('the customer\'s bookings', () {
+    test('maps the payload to bookings in local time', () async {
+      when(dataSource.fetchBookings).thenAnswer(
+        (_) async => [
+          {
+            'id': 'bkg-7',
+            'service_id': 'svc-1',
+            'start': '2026-12-08T10:00:00Z',
+          },
+        ],
+      );
+
+      final booking = (await repository.getBookings()).single;
+
+      expect(booking.id, 'bkg-7');
+      expect(booking.serviceId, 'svc-1');
+      expect(booking.start.isUtc, isFalse);
+      expect(
+        booking.start.isAtSameMomentAs(DateTime.utc(2026, 12, 8, 10)),
+        isTrue,
+      );
+    });
+
+    test('reports a malformed payload as a BookingException', () {
+      when(dataSource.fetchBookings).thenAnswer(
+        (_) async => [
+          {'id': 'bkg-7', 'start': '2026-12-08T10:00:00Z'},
+        ],
+      );
+
+      expect(
+        repository.getBookings(),
+        throwsA(
+          isA<BookingException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<FormatException>(),
+          ),
+        ),
+      );
+    });
+
+    test('reports a data source failure as a BookingException', () {
+      when(dataSource.fetchBookings).thenThrow(Exception('offline'));
+
+      expect(repository.getBookings(), throwsA(isA<BookingException>()));
+    });
+  });
+
+  group('cancelling a booking', () {
+    test('asks the data source to cancel it', () async {
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {});
+
+      await repository.cancel('bkg-7');
+
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
+    test('reports a data source failure as a BookingException', () {
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(Exception('offline'));
+
+      expect(repository.cancel('bkg-7'), throwsA(isA<BookingException>()));
+    });
+  });
+
   group('the sample data source', () {
     late BookingRepositoryImpl sample;
 
@@ -204,6 +270,47 @@ void main() {
         sample.book('svc-1', taken.start),
         throwsA(isA<SlotUnavailableException>()),
       );
+    });
+
+    test('lists the bookings that were made', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.where((slot) => !slot.isTaken).toList();
+      expect(await sample.getBookings(), isEmpty);
+
+      final first = await sample.book('svc-1', free[0].start);
+      final second = await sample.book('svc-2', free[1].start);
+
+      expect(await sample.getBookings(), [first, second]);
+    });
+
+    test('frees the time of a cancelled booking', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.firstWhere((slot) => !slot.isTaken);
+      final booking = await sample.book('svc-1', free.start);
+
+      await sample.cancel(booking.id);
+
+      expect(await sample.getBookings(), isEmpty);
+      final after = await sample.getSlots('svc-1', from: _from, to: _to);
+      expect(
+        after.singleWhere((slot) => slot.start == free.start).isTaken,
+        isFalse,
+      );
+    });
+
+    test('does not reuse the id of a cancelled booking', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.firstWhere((slot) => !slot.isTaken);
+      final cancelled = await sample.book('svc-1', free.start);
+      await sample.cancel(cancelled.id);
+
+      final rebooked = await sample.book('svc-1', free.start);
+
+      expect(rebooked.id, isNot(cancelled.id));
+    });
+
+    test('cancelling an unknown booking succeeds', () {
+      expect(sample.cancel('bkg-none'), completes);
     });
 
     test('refuses a time that is not on the schedule', () {
