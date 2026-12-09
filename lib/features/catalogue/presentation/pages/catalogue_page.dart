@@ -10,6 +10,7 @@ class CataloguePage extends StatelessWidget {
   const CataloguePage({
     required this.title,
     required this.onServiceSelected,
+    required this.onShowBookings,
     super.key,
   });
 
@@ -19,11 +20,23 @@ class CataloguePage extends StatelessWidget {
   /// router; the caller decides where this leads.
   final ValueChanged<Service> onServiceSelected;
 
+  /// Called when the customer asks for their bookings.
+  final VoidCallback onShowBookings;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          IconButton(
+            onPressed: onShowBookings,
+            tooltip: l10n.bookingsTitle,
+            icon: const Icon(Icons.event),
+          ),
+        ],
+      ),
       body: BlocBuilder<CatalogueCubit, CatalogueState>(
         builder: (context, state) => switch (state) {
           CatalogueLoading() => const Center(
