@@ -138,6 +138,66 @@
   "@actionDone": {
     "description": "Button that closes the booking screens after a successful booking."
   },
+  "bookingsTitle": "My bookings",
+  "@bookingsTitle": {
+    "description": "App bar title of the screen that lists the customer's upcoming appointments; also the tooltip of the button that opens it."
+  },
+  "bookingsEmpty": "You have no upcoming bookings.",
+  "@bookingsEmpty": {
+    "description": "Shown instead of the list when the customer has no appointment ahead."
+  },
+  "bookingsLoadFailed": "Your bookings could not be loaded.",
+  "@bookingsLoadFailed": {
+    "description": "Shown when loading the customer's appointments failed."
+  },
+  "bookingServiceUnknown": "Booked service",
+  "@bookingServiceUnknown": {
+    "description": "Stands in for the name of the booked service in the list of appointments when the name is not known."
+  },
+  "bookingWhen": "{day}, {time}",
+  "@bookingWhen": {
+    "description": "Day and start time of an appointment in one line: weekday, full date, then the time in the clock format of the locale.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "yMMMMEEEEd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "actionCancel": "Cancel",
+  "@actionCancel": {
+    "description": "Short button next to an appointment in the list. It cancels the appointment (after a question); it does not mean 'abort'."
+  },
+  "cancelBookingQuestion": "Cancel this booking?",
+  "@cancelBookingQuestion": {
+    "description": "Title of the dialog that asks before an appointment is cancelled."
+  },
+  "actionCancelBooking": "Cancel booking",
+  "@actionCancelBooking": {
+    "description": "Dialog button that cancels the appointment."
+  },
+  "actionKeepBooking": "Keep booking",
+  "@actionKeepBooking": {
+    "description": "Dialog button that closes the dialog and leaves the appointment as it is."
+  },
+  "cancelBookingTooLate": "Bookings can be cancelled up to {hours} hours before they start.",
+  "@cancelBookingTooLate": {
+    "description": "Shown above the list when an appointment starts too soon to be cancelled.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "cancelBookingFailed": "The booking could not be cancelled.",
+  "@cancelBookingFailed": {
+    "description": "Shown above the list when cancelling failed for a reason that may pass, such as no connection."
+  },
   "pageNotFoundTitle": "Page not found",
   "@pageNotFoundTitle": {
     "description": "App bar title for a location that matches no screen."
