@@ -22,6 +22,15 @@ Future<void> _pumpApp(
   await tester.pumpAndSettle();
 }
 
+/// Day heading and start time of the first free time in the list. Together
+/// they identify the slot, so the test does not need to know the schedule.
+String _firstTimeOnScreen(WidgetTester tester) {
+  final texts = tester.widgetList<Text>(
+    find.descendant(of: find.byType(ListView), matching: find.byType(Text)),
+  );
+  return texts.take(2).map((text) => text.data).join(' ');
+}
+
 void main() {
   tearDown(sl.reset);
 
@@ -87,6 +96,79 @@ void main() {
 
     expect(find.widgetWithText(AppBar, 'Available times'), findsOneWidget);
     expect(find.byIcon(Icons.schedule), findsWidgets);
+  });
+
+  testWidgets('books a time from the list and returns to the catalogue', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.availableSlots('svc-interior'),
+    );
+
+    await tester.tap(find.byType(ListTile).first);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Confirm booking'), findsOneWidget);
+
+    await tester.tap(find.text('Book this time'));
+    await tester.pumpAndSettle();
+    expect(find.text("You're booked."), findsOneWidget);
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Booking'), findsOneWidget);
+  });
+
+  testWidgets('a booked time is gone from the list on the way back', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.availableSlots('svc-interior'),
+    );
+    final firstTime = _firstTimeOnScreen(tester);
+
+    await tester.tap(find.byType(ListTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this time'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Available times'), findsOneWidget);
+    expect(_firstTimeOnScreen(tester), isNot(firstTime));
+  });
+
+  testWidgets('a time that cannot be booked leads back to the list', (
+    tester,
+  ) async {
+    // A well-formed link to a time in the past, as from an old message.
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.confirmBooking(
+        'svc-interior',
+        DateTime(2020, 1, 6, 10),
+      ),
+    );
+
+    await tester.tap(find.text('Book this time'));
+    await tester.pumpAndSettle();
+    expect(find.text('This time is no longer available.'), findsOneWidget);
+
+    await tester.tap(find.text('Choose another time'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Available times'), findsOneWidget);
+  });
+
+  testWidgets('a confirm link without a start time opens the list of times', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      initialLocation: '${AppRoutes.availableSlots('svc-interior')}/confirm',
+    );
+
+    expect(find.widgetWithText(AppBar, 'Available times'), findsOneWidget);
   });
 
   testWidgets('a link to a service that is gone leads back to the catalogue', (
