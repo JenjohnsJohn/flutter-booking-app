@@ -31,19 +31,9 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<Booking> book(String serviceId, DateTime start) async {
     try {
-      final json = await _dataSource.createBooking(serviceId, start);
-      if (json case {
-        'id': final String id,
-        'service_id': final String bookedServiceId,
-        'start': final String bookedStart,
-      }) {
-        return Booking(
-          id: id,
-          serviceId: bookedServiceId,
-          start: DateTime.parse(bookedStart).toLocal(),
-        );
-      }
-      throw FormatException('Unexpected booking payload', json);
+      return _bookingFromJson(
+        await _dataSource.createBooking(serviceId, start),
+      );
     } on SlotConflict {
       throw const SlotUnavailableException();
     } on FormatException catch (error) {
@@ -51,6 +41,42 @@ class BookingRepositoryImpl implements BookingRepository {
     } on Exception catch (error) {
       throw BookingException('Could not create the booking', cause: error);
     }
+  }
+
+  @override
+  Future<List<Booking>> getBookings() async {
+    try {
+      final payload = await _dataSource.fetchBookings();
+      return [for (final json in payload) _bookingFromJson(json)];
+    } on FormatException catch (error) {
+      throw BookingException('Malformed bookings response', cause: error);
+    } on Exception catch (error) {
+      throw BookingException('Could not load the bookings', cause: error);
+    }
+  }
+
+  @override
+  Future<void> cancel(String bookingId) async {
+    try {
+      await _dataSource.cancelBooking(bookingId);
+    } on Exception catch (error) {
+      throw BookingException('Could not cancel the booking', cause: error);
+    }
+  }
+
+  static Booking _bookingFromJson(Map<String, Object?> json) {
+    if (json case {
+      'id': final String id,
+      'service_id': final String serviceId,
+      'start': final String start,
+    }) {
+      return Booking(
+        id: id,
+        serviceId: serviceId,
+        start: DateTime.parse(start).toLocal(),
+      );
+    }
+    throw FormatException('Unexpected booking payload', json);
   }
 
   /// A slot is two fields, so it is parsed here instead of through a DTO
