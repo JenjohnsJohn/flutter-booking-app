@@ -18,6 +18,13 @@
   "slotsLoadFailed": "Die freien Termine konnten nicht geladen werden.",
   "slotDay": "{day}",
   "slotTime": "{time}",
+  "confirmBookingTitle": "Buchung bestätigen",
+  "actionConfirmBooking": "Termin buchen",
+  "bookingConfirmed": "Der Termin ist gebucht.",
+  "bookingFailed": "Die Buchung konnte nicht abgeschlossen werden.",
+  "slotNoLongerAvailable": "Dieser Termin ist nicht mehr verfügbar.",
+  "actionChooseAnotherTime": "Anderen Termin wählen",
+  "actionDone": "Fertig",
   "pageNotFoundTitle": "Seite nicht gefunden",
   "pageNotFoundMessage": "Diese Seite gibt es nicht."
 }
