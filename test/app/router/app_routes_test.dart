@@ -19,4 +19,30 @@ void main() {
       '/services/svc-wash-basic/times',
     );
   });
+
+  group('the confirm-booking location', () {
+    test('carries the start time as a UTC timestamp', () {
+      expect(
+        AppRoutes.confirmBooking('svc-1', DateTime.utc(2026, 12, 8, 13, 30)),
+        '/services/svc-1/times/confirm?start=2026-12-08T13%3A30%3A00.000Z',
+      );
+    });
+
+    test('gives back the same instant in local time', () {
+      final start = DateTime(2026, 12, 8, 14, 30);
+      final location = Uri.parse(AppRoutes.confirmBooking('svc-1', start));
+
+      final parsed = AppRoutes.parseStart(
+        location.queryParameters[AppRoutes.startParam],
+      );
+
+      expect(parsed, start);
+      expect(parsed!.isUtc, isFalse);
+    });
+
+    test('reads a missing or unreadable start time as null', () {
+      expect(AppRoutes.parseStart(null), isNull);
+      expect(AppRoutes.parseStart('tomorrow'), isNull);
+    });
+  });
 }
