@@ -22,7 +22,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Auth redirect and bottom navigation | planned |
 | Catalogue search by name | done |
 | Free times of a service for the next seven days | done |
-| Booking a time: confirmation, cancel, reschedule | next |
+| Booking a time: pick, confirm, handle a time that was just taken | done |
+| My bookings: cancel and reschedule | next |
 | Auth, server-side search and paging | planned |
 | Offline-first storage and sync | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -82,9 +83,10 @@ lib/
       data/            DTO, data source, repository implementation
       presentation/    cubits and pages for the catalogue and service details
     booking/
-      domain/          TimeSlot entity, repository contract, GetAvailableSlots
+      domain/          TimeSlot and Booking entities, repository contract,
+                       GetAvailableSlots, BookSlot
       data/            data source, repository implementation
-      presentation/    cubit and page for the free times of a service
+      presentation/    cubits and pages for the free times and the confirmation
 test/                  mirrors lib/
 config/                one JSON file per environment
 ```
@@ -120,7 +122,8 @@ flowchart LR
 
 The catalogue and the schedule currently read from in-memory data sources
 with the same shape the API will return; replacing one is a single line in
-the service locator.
+the service locator. Bookings made in the app are kept in memory as well and
+are gone after a restart.
 
 ## Navigation
 
@@ -129,12 +132,15 @@ the service locator.
 | `/` | Services catalogue |
 | `/services/:serviceId` | Details of one service |
 | `/services/:serviceId/times` | Free times of that service |
+| `/services/:serviceId/times/confirm?start=<UTC timestamp>` | Confirm a booking at that time |
 | anything else | "Page not found" with a way back to the catalogue |
 
 Locations are built in [`app_routes.dart`](lib/app/router/app_routes.dart) and
 wired to pages in [`app_router.dart`](lib/app/router/app_router.dart). A link
 to a service that no longer exists opens the details screen in its "no longer
-available" state instead of failing.
+available" state instead of failing. A confirm link without a readable start
+time opens the list of free times, and one to a time that has passed says so
+when the customer tries to book it.
 
 ## Localisation
 
@@ -200,6 +206,24 @@ language, add `app_<code>.arb`.
   boundary.** The repository parses the ISO 8601 string and calls
   `toLocal()`, so every layer above it works with local times and a
   backend that answers in UTC needs no change in the app.
+- **"No longer available" is its own outcome, not an error.** When a booking
+  is refused because the time was taken, retrying cannot help, so the
+  repository raises `SlotUnavailableException` and the screen offers
+  "Choose another time". Every other failure keeps the chosen time on screen
+  with "Try again". The app never decides on its own that a time is still
+  free: two customers can confirm at once, and only the backend sees both.
+- **The notice period is checked again on confirm.** The list of free times
+  can be minutes old when the customer taps "Book this time", so `BookSlot`
+  applies the 30-minute rule once more before a request goes out.
+- **A second tap cannot book twice.** `ConfirmBookingCubit` ignores `confirm`
+  while a request is running and after it succeeded, and the page replaces
+  the button with a progress indicator in the meantime.
+- **The chosen time travels in the location, as a UTC timestamp.** The
+  confirmation screen is restorable and linkable like every other screen, and
+  the link means the same instant on a device in another time zone.
+- **The list of free times reloads when the customer comes back to it.** The
+  router awaits the confirmation screen and then asks the cubit to load
+  again, so a time that was just booked or just taken is not offered twice.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
 - **Generated localisation code is not checked in.** `flutter pub get`
