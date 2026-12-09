@@ -20,6 +20,13 @@ class SlotUnavailableException extends BookingException {
   const SlotUnavailableException() : super('The time is no longer available');
 }
 
+/// Thrown when a booking starts too soon to be cancelled. Trying again
+/// cannot succeed.
+class CancellationTooLateException extends BookingException {
+  const CancellationTooLateException()
+    : super('The booking can no longer be cancelled');
+}
+
 /// The domain's view of the schedule. Implemented in the data layer.
 abstract interface class BookingRepository {
   /// Returns the slots of the service with [serviceId] that start at or
@@ -39,4 +46,16 @@ abstract interface class BookingRepository {
   /// Throws a [SlotUnavailableException] when the time is not free, and a
   /// [BookingException] on any other failure.
   Future<Booking> book(String serviceId, DateTime start);
+
+  /// Returns every booking of the customer, past ones included, in no
+  /// particular order.
+  ///
+  /// Throws a [BookingException] on failure.
+  Future<List<Booking>> getBookings();
+
+  /// Cancels the booking with [bookingId] and frees its time. Cancelling a
+  /// booking that is already gone succeeds.
+  ///
+  /// Throws a [BookingException] on failure.
+  Future<void> cancel(String bookingId);
 }
