@@ -1,0 +1,193 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:booking_app/features/booking/domain/entities/booking.dart';
+import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
+import 'package:booking_app/features/booking/presentation/cubit/my_bookings_cubit.dart';
+import 'package:booking_app/features/booking/presentation/pages/my_bookings_page.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
+
+import '../../../helpers/localized_app.dart';
+
+class _MockMyBookingsCubit extends MockCubit<MyBookingsState>
+    implements MyBookingsCubit {}
+
+/// A Tuesday afternoon.
+final _wash = Booking(
+  id: 'bkg-1',
+  serviceId: 'svc-1',
+  start: DateTime(2026, 12, 8, 14, 30),
+);
+final _other = Booking(
+  id: 'bkg-2',
+  serviceId: 'svc-gone',
+  start: DateTime(2026, 12, 9, 9),
+);
+final _bookings = [
+  UpcomingBooking(booking: _wash, serviceName: 'Wash'),
+  UpcomingBooking(booking: _other),
+];
+
+void main() {
+  late _MockMyBookingsCubit cubit;
+  late int browseCalls;
+
+  setUpAll(() => registerFallbackValue(_wash));
+
+  setUp(() {
+    cubit = _MockMyBookingsCubit();
+    browseCalls = 0;
+    when(() => cubit.cancel(any())).thenAnswer((_) async {});
+  });
+
+  Future<void> pumpPage(
+    WidgetTester tester,
+    MyBookingsState state, {
+    Locale locale = const Locale('en'),
+  }) {
+    when(() => cubit.state).thenReturn(state);
+    return tester.pumpWidget(
+      localizedApp(
+        locale: locale,
+        home: BlocProvider<MyBookingsCubit>.value(
+          value: cubit,
+          child: MyBookingsPage(onBrowseServices: () => browseCalls++),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('shows a progress indicator while loading', (tester) async {
+    await pumpPage(tester, const MyBookingsLoading());
+
+    expect(find.widgetWithText(AppBar, 'My bookings'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('shows service, day and time of each booking', (tester) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings));
+
+    expect(find.text('Wash'), findsOneWidget);
+    expect(
+      find.text('Tuesday, December 8, 2026, 2:30\u202fPM'),
+      findsOneWidget,
+    );
+    expect(find.text('Booked service'), findsOneWidget);
+    expect(
+      find.text('Wednesday, December 9, 2026, 9:00\u202fAM'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(TextButton, 'Cancel'), findsNWidgets(2));
+  });
+
+  testWidgets('offers the catalogue when there is no booking', (tester) async {
+    await pumpPage(tester, const MyBookingsLoaded([]));
+    expect(find.text('You have no upcoming bookings.'), findsOneWidget);
+
+    await tester.tap(find.text('Browse services'));
+
+    expect(browseCalls, 1);
+  });
+
+  testWidgets('offers a retry when loading failed', (tester) async {
+    when(() => cubit.load()).thenAnswer((_) async {});
+    await pumpPage(tester, const MyBookingsFailure());
+    expect(find.text('Your bookings could not be loaded.'), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+
+    verify(() => cubit.load()).called(1);
+  });
+
+  testWidgets('asks before cancelling and cancels on confirmation', (
+    tester,
+  ) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings));
+
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel this booking?'), findsOneWidget);
+    expect(
+      find.text('Wash\nTuesday, December 8, 2026, 2:30\u202fPM'),
+      findsOneWidget,
+    );
+    verifyNever(() => cubit.cancel(any()));
+
+    await tester.tap(find.text('Cancel booking'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancel this booking?'), findsNothing);
+    verify(() => cubit.cancel(_wash)).called(1);
+  });
+
+  testWidgets('keeps the booking when the customer changes their mind', (
+    tester,
+  ) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings));
+
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep booking'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancel this booking?'), findsNothing);
+    verifyNever(() => cubit.cancel(any()));
+  });
+
+  testWidgets('shows progress on the booking that is being cancelled and '
+      'locks the others', (tester) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings, cancellingId: 'bkg-1'));
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final remaining = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Cancel'),
+    );
+    expect(remaining.onPressed, isNull);
+  });
+
+  testWidgets('says when it is too late to cancel', (tester) async {
+    await pumpPage(
+      tester,
+      MyBookingsLoaded(_bookings, cancelProblem: CancelProblem.tooLate),
+    );
+
+    expect(
+      find.text('Bookings can be cancelled up to 2 hours before they start.'),
+      findsOneWidget,
+    );
+    expect(find.text('Wash'), findsOneWidget);
+  });
+
+  testWidgets('says when cancelling failed', (tester) async {
+    await pumpPage(
+      tester,
+      MyBookingsLoaded(_bookings, cancelProblem: CancelProblem.failed),
+    );
+
+    expect(find.text('The booking could not be cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('is translated to German', (tester) async {
+    await pumpPage(
+      tester,
+      MyBookingsLoaded(_bookings, cancelProblem: CancelProblem.tooLate),
+      locale: const Locale('de'),
+    );
+
+    expect(find.widgetWithText(AppBar, 'Meine Buchungen'), findsOneWidget);
+    expect(find.text('Dienstag, 8. Dezember 2026, 14:30 Uhr'), findsOneWidget);
+    expect(find.text('Gebuchte Leistung'), findsOneWidget);
+    expect(
+      find.text('Buchungen können bis 2 Stunden vor Beginn storniert werden.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.widgetWithText(TextButton, 'Stornieren').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Diese Buchung stornieren?'), findsOneWidget);
+    expect(find.text('Buchung behalten'), findsOneWidget);
+    expect(find.text('Buchung stornieren'), findsOneWidget);
+  });
+}
