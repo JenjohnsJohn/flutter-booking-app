@@ -110,6 +110,34 @@
       }
     }
   },
+  "confirmBookingTitle": "Confirm booking",
+  "@confirmBookingTitle": {
+    "description": "App bar title of the screen that shows the chosen appointment time before it is booked."
+  },
+  "actionConfirmBooking": "Book this time",
+  "@actionConfirmBooking": {
+    "description": "Button that books the appointment time shown above it."
+  },
+  "bookingConfirmed": "You're booked.",
+  "@bookingConfirmed": {
+    "description": "Shown above the date and time once the appointment was booked."
+  },
+  "bookingFailed": "The booking could not be completed.",
+  "@bookingFailed": {
+    "description": "Shown when booking failed for a reason that may pass, such as no connection. The same time can be tried again."
+  },
+  "slotNoLongerAvailable": "This time is no longer available.",
+  "@slotNoLongerAvailable": {
+    "description": "Shown when the chosen appointment time was taken by someone else or is now too close to book."
+  },
+  "actionChooseAnotherTime": "Choose another time",
+  "@actionChooseAnotherTime": {
+    "description": "Button that leads back to the list of free appointment times."
+  },
+  "actionDone": "Done",
+  "@actionDone": {
+    "description": "Button that closes the booking screens after a successful booking."
+  },
   "pageNotFoundTitle": "Page not found",
   "@pageNotFoundTitle": {
     "description": "App bar title for a location that matches no screen."
