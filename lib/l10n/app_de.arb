@@ -25,6 +25,17 @@
   "slotNoLongerAvailable": "Dieser Termin ist nicht mehr verfügbar.",
   "actionChooseAnotherTime": "Anderen Termin wählen",
   "actionDone": "Fertig",
+  "bookingsTitle": "Meine Buchungen",
+  "bookingsEmpty": "Es stehen keine Buchungen an.",
+  "bookingsLoadFailed": "Die Buchungen konnten nicht geladen werden.",
+  "bookingServiceUnknown": "Gebuchte Leistung",
+  "bookingWhen": "{day}, {time} Uhr",
+  "actionCancel": "Stornieren",
+  "cancelBookingQuestion": "Diese Buchung stornieren?",
+  "actionCancelBooking": "Buchung stornieren",
+  "actionKeepBooking": "Buchung behalten",
+  "cancelBookingTooLate": "Buchungen können bis {hours} Stunden vor Beginn storniert werden.",
+  "cancelBookingFailed": "Die Buchung konnte nicht storniert werden.",
   "pageNotFoundTitle": "Seite nicht gefunden",
   "pageNotFoundMessage": "Diese Seite gibt es nicht."
 }

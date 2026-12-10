@@ -37,6 +37,9 @@ abstract final class AppRoutes {
     return '${availableSlots(id)}/confirm?$startParam=$time';
   }
 
+  /// The customer's upcoming bookings.
+  static const String bookings = '/bookings';
+
   /// Reads a start time written by [confirmBooking] back into local time.
   /// Returns null when [value] is missing or not a timestamp.
   static DateTime? parseStart(String? value) =>

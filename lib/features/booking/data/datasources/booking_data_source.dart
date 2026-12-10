@@ -11,6 +11,13 @@ abstract interface class BookingDataSource {
   ///
   /// Throws a [SlotConflict] when the time is not free.
   Future<Map<String, Object?>> createBooking(String serviceId, DateTime start);
+
+  /// Returns the customer's bookings as decoded JSON.
+  Future<List<Map<String, Object?>>> fetchBookings();
+
+  /// Cancels the booking with [bookingId]. Completes normally when there is
+  /// no such booking, so a repeated request is harmless.
+  Future<void> cancelBooking(String bookingId);
 }
 
 /// The backend refused a booking because the time is not free (an HTTP 409
@@ -30,8 +37,11 @@ class InMemoryBookingDataSource implements BookingDataSource {
   static const int _openingHour = 9;
   static const int _lastSlotHour = 16;
 
-  /// Start times booked through [createBooking], as UTC instants.
-  final Set<DateTime> _booked = {};
+  /// Bookings made through [createBooking], by id, in the wire format.
+  final Map<String, Map<String, Object?>> _bookings = {};
+
+  /// Ids are numbered on, so the id of a cancelled booking is not reused.
+  int _lastId = 0;
 
   @override
   Future<List<Map<String, Object?>>> fetchSlots(
@@ -67,13 +77,25 @@ class InMemoryBookingDataSource implements BookingDataSource {
     final local = start.toLocal();
     if (!_isOnSchedule(local) || !_isFree(local)) throw const SlotConflict();
 
-    _booked.add(local.toUtc());
-    return {
-      'id': 'bkg-${_booked.length}',
+    final id = 'bkg-${++_lastId}';
+    return _bookings[id] = {
+      'id': id,
       'service_id': serviceId,
-      'start': local.toUtc().toIso8601String(),
+      'start': _wireTime(local),
     };
   }
+
+  @override
+  Future<List<Map<String, Object?>>> fetchBookings() async => [
+    ..._bookings.values,
+  ];
+
+  @override
+  Future<void> cancelBooking(String bookingId) async {
+    _bookings.remove(bookingId);
+  }
+
+  static String _wireTime(DateTime time) => time.toUtc().toIso8601String();
 
   static bool _isOnSchedule(DateTime start) =>
       start.weekday != DateTime.sunday &&
@@ -82,5 +104,6 @@ class InMemoryBookingDataSource implements BookingDataSource {
       start == DateTime(start.year, start.month, start.day, start.hour);
 
   bool _isFree(DateTime start) =>
-      (start.day + start.hour) % 3 != 0 && !_booked.contains(start.toUtc());
+      (start.day + start.hour) % 3 != 0 &&
+      !_bookings.values.any((b) => b['start'] == _wireTime(start));
 }

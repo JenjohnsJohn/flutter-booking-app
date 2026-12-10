@@ -45,4 +45,8 @@ void main() {
       expect(AppRoutes.parseStart('tomorrow'), isNull);
     });
   });
+
+  test('the bookings location is fixed', () {
+    expect(AppRoutes.bookings, '/bookings');
+  });
 }

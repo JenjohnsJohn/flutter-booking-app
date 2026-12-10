@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/di/service_locator.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
 import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
+import '../../features/booking/presentation/cubit/my_bookings_cubit.dart';
 import '../../features/booking/presentation/pages/available_slots_page.dart';
 import '../../features/booking/presentation/pages/confirm_booking_page.dart';
+import '../../features/booking/presentation/pages/my_bookings_page.dart';
 import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
 import '../../features/catalogue/presentation/cubit/service_details_cubit.dart';
 import '../../features/catalogue/presentation/pages/catalogue_page.dart';
@@ -38,6 +40,7 @@ GoRouter createAppRouter(
             title: config.appName,
             onServiceSelected: (service) =>
                 context.push(AppRoutes.serviceDetails(service.id)),
+            onShowBookings: () => context.push(AppRoutes.bookings),
           ),
         ),
       ),
@@ -102,6 +105,15 @@ GoRouter createAppRouter(
             ),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.bookings,
+        builder: (context, state) => BlocProvider(
+          create: (_) => sl<MyBookingsCubit>()..load(),
+          child: MyBookingsPage(
+            onBrowseServices: () => context.go(AppRoutes.catalogue),
+          ),
+        ),
       ),
     ],
     errorBuilder: (context, state) => _UnknownLocationPage(

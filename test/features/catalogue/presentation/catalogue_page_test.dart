@@ -15,10 +15,12 @@ class _MockCatalogueCubit extends MockCubit<CatalogueState>
 void main() {
   late _MockCatalogueCubit cubit;
   late List<Service> selected;
+  late int showBookingsCalls;
 
   setUp(() {
     cubit = _MockCatalogueCubit();
     selected = [];
+    showBookingsCalls = 0;
   });
 
   Future<void> pumpPage(
@@ -35,11 +37,20 @@ void main() {
           child: CataloguePage(
             title: 'Booking',
             onServiceSelected: selected.add,
+            onShowBookings: () => showBookingsCalls++,
           ),
         ),
       ),
     );
   }
+
+  testWidgets('reports a tap on the bookings button', (tester) async {
+    await pumpPage(tester, const CatalogueLoading());
+
+    await tester.tap(find.byTooltip('My bookings'));
+
+    expect(showBookingsCalls, 1);
+  });
 
   testWidgets('shows a progress indicator while loading', (tester) async {
     await pumpPage(tester, const CatalogueLoading());
