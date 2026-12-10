@@ -139,6 +139,46 @@ void main() {
     expect(_firstTimeOnScreen(tester), isNot(firstTime));
   });
 
+  testWidgets('a booked time shows up under my bookings and can be cancelled', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.availableSlots('svc-interior'),
+    );
+    // The last time in the list is days ahead, so it can still be cancelled.
+    await tester.drag(find.byType(ListView), const Offset(0, -5000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListTile).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this time'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('My bookings'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'My bookings'), findsOneWidget);
+    expect(find.text('Interior clean'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel booking'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('You have no upcoming bookings.'), findsOneWidget);
+  });
+
+  testWidgets('opens my bookings directly from a link', (tester) async {
+    await _pumpApp(tester, initialLocation: AppRoutes.bookings);
+    expect(find.text('You have no upcoming bookings.'), findsOneWidget);
+
+    await tester.tap(find.text('Browse services'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exterior wash'), findsOneWidget);
+  });
+
   testWidgets('a time that cannot be booked leads back to the list', (
     tester,
   ) async {
