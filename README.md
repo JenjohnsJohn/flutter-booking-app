@@ -23,7 +23,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Catalogue search by name | done |
 | Free times of a service for the next seven days | done |
 | Booking a time: pick, confirm, handle a time that was just taken | done |
-| My bookings: cancel and reschedule | next |
+| My bookings: upcoming appointments, cancel up to two hours ahead | done |
+| Reschedule a booking | next |
 | Auth, server-side search and paging | planned |
 | Offline-first storage and sync | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -83,10 +84,12 @@ lib/
       data/            DTO, data source, repository implementation
       presentation/    cubits and pages for the catalogue and service details
     booking/
-      domain/          TimeSlot and Booking entities, repository contract,
-                       GetAvailableSlots, BookSlot
+      domain/          TimeSlot, Booking and UpcomingBooking entities, repository
+                       contract, GetAvailableSlots, BookSlot,
+                       GetUpcomingBookings, CancelBooking
       data/            data source, repository implementation
-      presentation/    cubits and pages for the free times and the confirmation
+      presentation/    cubits and pages for the free times, the confirmation
+                       and my bookings
 test/                  mirrors lib/
 config/                one JSON file per environment
 ```
@@ -133,6 +136,7 @@ are gone after a restart.
 | `/services/:serviceId` | Details of one service |
 | `/services/:serviceId/times` | Free times of that service |
 | `/services/:serviceId/times/confirm?start=<UTC timestamp>` | Confirm a booking at that time |
+| `/bookings` | The customer's upcoming bookings, with cancel |
 | anything else | "Page not found" with a way back to the catalogue |
 
 Locations are built in [`app_routes.dart`](lib/app/router/app_routes.dart) and
@@ -224,6 +228,25 @@ language, add `app_<code>.arb`.
 - **The list of free times reloads when the customer comes back to it.** The
   router awaits the confirmation screen and then asks the cubit to load
   again, so a time that was just booked or just taken is not offered twice.
+- **"My bookings" is a use case that joins two repositories.**
+  `GetUpcomingBookings` keeps the bookings that have not started, sorts them
+  soonest first and adds each service's name from the catalogue, retired
+  services included, because a service that can no longer be booked may
+  still have bookings. The names are an extra: when the catalogue cannot be
+  loaded the list still appears, with a neutral label instead of the name.
+- **The cancellation rule lives in one place.** `CancelBooking` refuses a
+  booking that starts in less than two hours before any request goes out,
+  with the same clock-as-parameter pattern as the other use cases. "Too
+  late" is its own exception and its own message, because trying again
+  cannot help; any other failure says so and leaves the list as it was.
+- **Cancelling twice is not an error.** The data source treats a booking
+  that is already gone as cancelled, so a request that is repeated after a
+  lost response does no harm.
+- **One cancellation at a time, shown where it happens.** The state carries
+  the id of the booking that is being cancelled: its row shows a progress
+  indicator, the other rows are locked, and the cubit ignores a second
+  request. Cancelling asks first, in a dialog that repeats service, day and
+  time.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
 - **Generated localisation code is not checked in.** `flutter pub get`
