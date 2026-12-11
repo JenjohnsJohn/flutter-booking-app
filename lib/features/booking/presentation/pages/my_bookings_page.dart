@@ -2,17 +2,25 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/l10n.dart';
+import '../../domain/entities/booking.dart';
 import '../../domain/entities/upcoming_booking.dart';
 import '../../domain/usecases/cancel_booking.dart';
 import '../cubit/my_bookings_cubit.dart';
 
-/// Lists the customer's upcoming bookings and lets them cancel one.
+/// Lists the customer's upcoming bookings and lets them cancel or move one.
 class MyBookingsPage extends StatelessWidget {
-  const MyBookingsPage({required this.onBrowseServices, super.key});
+  const MyBookingsPage({
+    required this.onBrowseServices,
+    required this.onReschedule,
+    super.key,
+  });
 
   /// Called when a customer without bookings wants to see what can be
   /// booked.
   final VoidCallback onBrowseServices;
+
+  /// Called with the booking the customer wants to move to another time.
+  final ValueChanged<Booking> onReschedule;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +37,10 @@ class MyBookingsPage extends StatelessWidget {
             actionLabel: l10n.actionBrowseServices,
             onAction: onBrowseServices,
           ),
-          MyBookingsLoaded() => _BookingList(state: state),
+          MyBookingsLoaded() => _BookingList(
+            state: state,
+            onReschedule: onReschedule,
+          ),
           MyBookingsFailure() => _Message(
             text: l10n.bookingsLoadFailed,
             actionLabel: l10n.actionRetry,
@@ -42,9 +53,10 @@ class MyBookingsPage extends StatelessWidget {
 }
 
 class _BookingList extends StatelessWidget {
-  const _BookingList({required this.state});
+  const _BookingList({required this.state, required this.onReschedule});
 
   final MyBookingsLoaded state;
+  final ValueChanged<Booking> onReschedule;
 
   @override
   Widget build(BuildContext context) {
@@ -62,8 +74,9 @@ class _BookingList extends StatelessWidget {
           _BookingTile(
             upcoming: upcoming,
             isCancelling: upcoming.booking.id == state.cancellingId,
-            // One cancellation at a time.
-            canCancel: state.cancellingId == null,
+            // One cancellation at a time, and nothing else meanwhile.
+            isLocked: state.cancellingId != null,
+            onReschedule: () => onReschedule(upcoming.booking),
           ),
       ],
     );
@@ -74,12 +87,14 @@ class _BookingTile extends StatelessWidget {
   const _BookingTile({
     required this.upcoming,
     required this.isCancelling,
-    required this.canCancel,
+    required this.isLocked,
+    required this.onReschedule,
   });
 
   final UpcomingBooking upcoming;
   final bool isCancelling;
-  final bool canCancel;
+  final bool isLocked;
+  final VoidCallback onReschedule;
 
   Future<void> _askAndCancel(BuildContext context, String summary) async {
     // Read before the dialog opens: the tile may be gone when it closes.
@@ -111,21 +126,41 @@ class _BookingTile extends StatelessWidget {
     final name = upcoming.serviceName ?? l10n.bookingServiceUnknown;
     final start = upcoming.booking.start;
     final when = l10n.bookingWhen(start, start);
-    return ListTile(
-      leading: const Icon(Icons.event),
-      title: Text(name),
-      subtitle: Text(when),
-      trailing: isCancelling
-          ? const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : TextButton(
-              onPressed: canCancel
-                  ? () => _askAndCancel(context, '$name\n$when')
-                  : null,
-              child: Text(l10n.actionCancel),
-            ),
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.event),
+          title: Text(name),
+          subtitle: Text(when),
+          trailing: isCancelling
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
+        ),
+        // Below the tile and wrapping, so two buttons with long labels
+        // also fit a narrow screen or a large font.
+        Padding(
+          padding: const .symmetric(horizontal: 8),
+          child: OverflowBar(
+            alignment: .end,
+            children: [
+              TextButton(
+                onPressed: isLocked ? null : onReschedule,
+                child: Text(l10n.actionReschedule),
+              ),
+              TextButton(
+                onPressed: isLocked
+                    ? null
+                    : () => _askAndCancel(context, '$name\n$when'),
+                child: Text(l10n.actionCancel),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
