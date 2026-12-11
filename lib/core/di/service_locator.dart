@@ -8,9 +8,11 @@ import '../../features/booking/domain/usecases/book_slot.dart';
 import '../../features/booking/domain/usecases/cancel_booking.dart';
 import '../../features/booking/domain/usecases/get_available_slots.dart';
 import '../../features/booking/domain/usecases/get_upcoming_bookings.dart';
+import '../../features/booking/domain/usecases/reschedule_booking.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
 import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
 import '../../features/booking/presentation/cubit/my_bookings_cubit.dart';
+import '../../features/booking/presentation/cubit/reschedule_booking_cubit.dart';
 import '../../features/catalogue/data/datasources/catalogue_data_source.dart';
 import '../../features/catalogue/data/repositories/catalogue_repository_impl.dart';
 import '../../features/catalogue/domain/repositories/catalogue_repository.dart';
@@ -48,10 +50,12 @@ void configureDependencies(AppConfig config) {
     ..registerFactory(() => BookSlot(sl()))
     ..registerFactory(() => GetUpcomingBookings(sl(), sl()))
     ..registerFactory(() => CancelBooking(sl()))
+    ..registerFactory(() => RescheduleBooking(sl()))
     // Presentation
     ..registerFactory(() => CatalogueCubit(sl()))
     ..registerFactory(() => ServiceDetailsCubit(sl()))
     ..registerFactory(() => AvailableSlotsCubit(sl()))
     ..registerFactory(() => ConfirmBookingCubit(sl()))
-    ..registerFactory(() => MyBookingsCubit(sl(), sl()));
+    ..registerFactory(() => MyBookingsCubit(sl(), sl()))
+    ..registerFactory(() => RescheduleBookingCubit(sl(), sl(), sl()));
 }
