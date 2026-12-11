@@ -27,6 +27,19 @@ class CancellationTooLateException extends BookingException {
     : super('The booking can no longer be cancelled');
 }
 
+/// Thrown when a booking starts too soon to be moved to another time.
+/// Trying again cannot succeed.
+class RescheduleTooLateException extends BookingException {
+  const RescheduleTooLateException()
+    : super('The booking can no longer be moved');
+}
+
+/// Thrown when a booking that should be changed does not exist any more,
+/// for example because it was cancelled on another device.
+class BookingNotFoundException extends BookingException {
+  const BookingNotFoundException() : super('The booking does not exist');
+}
+
 /// The domain's view of the schedule. Implemented in the data layer.
 abstract interface class BookingRepository {
   /// Returns the slots of the service with [serviceId] that start at or
@@ -58,4 +71,13 @@ abstract interface class BookingRepository {
   ///
   /// Throws a [BookingException] on failure.
   Future<void> cancel(String bookingId);
+
+  /// Moves the booking with [bookingId] to [start] and returns it with its
+  /// new time. The old time is given up only if the new one could be taken:
+  /// when this throws, the booking is as it was.
+  ///
+  /// Throws a [SlotUnavailableException] when the new time is not free, a
+  /// [BookingNotFoundException] when there is no such booking, and a
+  /// [BookingException] on any other failure.
+  Future<Booking> reschedule(String bookingId, DateTime start);
 }
