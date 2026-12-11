@@ -40,6 +40,19 @@ abstract final class AppRoutes {
   /// The customer's upcoming bookings.
   static const String bookings = '/bookings';
 
+  /// Path parameter that carries the booking id.
+  static const String bookingIdParam = 'bookingId';
+
+  /// Route pattern for moving one booking to another time.
+  static const String rescheduleBookingPattern =
+      '$bookings/:$bookingIdParam/reschedule';
+
+  /// Location for moving the booking with [id] to another time. Only the id
+  /// travels in the location; the screen loads the booking itself, so a
+  /// link from a reminder stays valid after the booking was moved.
+  static String rescheduleBooking(String id) =>
+      '$bookings/${Uri.encodeComponent(id)}/reschedule';
+
   /// Reads a start time written by [confirmBooking] back into local time.
   /// Returns null when [value] is missing or not a timestamp.
   static DateTime? parseStart(String? value) =>

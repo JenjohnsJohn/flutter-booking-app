@@ -36,6 +36,18 @@
   "actionKeepBooking": "Buchung behalten",
   "cancelBookingTooLate": "Buchungen können bis {hours} Stunden vor Beginn storniert werden.",
   "cancelBookingFailed": "Die Buchung konnte nicht storniert werden.",
+  "actionReschedule": "Verlegen",
+  "rescheduleTitle": "Buchung verlegen",
+  "rescheduleCurrentTime": "Bisheriger Termin: {when}",
+  "rescheduleQuestion": "Buchung auf diesen Termin verlegen?",
+  "actionMoveBooking": "Buchung verlegen",
+  "actionKeepTime": "Termin behalten",
+  "rescheduleDone": "Die Buchung wurde verlegt.",
+  "rescheduleSlotUnavailable": "Dieser Termin ist nicht mehr verfügbar. Bitte einen anderen wählen.",
+  "rescheduleTooLate": "Buchungen können bis {hours} Stunden vor Beginn verlegt werden.",
+  "rescheduleFailed": "Die Buchung konnte nicht verlegt werden.",
+  "rescheduleNotPossible": "Diese Buchung kann nicht mehr geändert werden.",
+  "rescheduleLoadFailed": "Die Buchung konnte nicht geladen werden.",
   "pageNotFoundTitle": "Seite nicht gefunden",
   "pageNotFoundMessage": "Diese Seite gibt es nicht."
 }

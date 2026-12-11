@@ -32,12 +32,14 @@ final _bookings = [
 void main() {
   late _MockMyBookingsCubit cubit;
   late int browseCalls;
+  late List<Booking> rescheduled;
 
   setUpAll(() => registerFallbackValue(_wash));
 
   setUp(() {
     cubit = _MockMyBookingsCubit();
     browseCalls = 0;
+    rescheduled = [];
     when(() => cubit.cancel(any())).thenAnswer((_) async {});
   });
 
@@ -52,7 +54,10 @@ void main() {
         locale: locale,
         home: BlocProvider<MyBookingsCubit>.value(
           value: cubit,
-          child: MyBookingsPage(onBrowseServices: () => browseCalls++),
+          child: MyBookingsPage(
+            onBrowseServices: () => browseCalls++,
+            onReschedule: rescheduled.add,
+          ),
         ),
       ),
     );
@@ -79,6 +84,47 @@ void main() {
       findsOneWidget,
     );
     expect(find.widgetWithText(TextButton, 'Cancel'), findsNWidgets(2));
+    expect(find.widgetWithText(TextButton, 'Move'), findsNWidgets(2));
+  });
+
+  testWidgets('reports the booking the customer wants to move', (tester) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings));
+
+    await tester.tap(find.widgetWithText(TextButton, 'Move').last);
+
+    expect(rescheduled, [_other]);
+    verifyNever(() => cubit.cancel(any()));
+  });
+
+  testWidgets('keeps both buttons on screen at a narrow width and a large '
+      'font', (tester) async {
+    tester.view.physicalSize = const Size(280, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    when(() => cubit.state).thenReturn(MyBookingsLoaded(_bookings));
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(280, 600),
+          textScaler: TextScaler.linear(2),
+        ),
+        child: localizedApp(
+          locale: const Locale('de'),
+          home: BlocProvider<MyBookingsCubit>.value(
+            value: cubit,
+            child: MyBookingsPage(
+              onBrowseServices: () {},
+              onReschedule: rescheduled.add,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.widgetWithText(TextButton, 'Verlegen'), findsNWidgets(2));
+    expect(find.widgetWithText(TextButton, 'Stornieren'), findsNWidgets(2));
   });
 
   testWidgets('offers the catalogue when there is no booking', (tester) async {
@@ -136,14 +182,13 @@ void main() {
   });
 
   testWidgets('shows progress on the booking that is being cancelled and '
-      'locks the others', (tester) async {
+      'locks every button', (tester) async {
     await pumpPage(tester, MyBookingsLoaded(_bookings, cancellingId: 'bkg-1'));
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    final remaining = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Cancel'),
-    );
-    expect(remaining.onPressed, isNull);
+    final buttons = tester.widgetList<TextButton>(find.byType(TextButton));
+    expect(buttons, hasLength(4));
+    expect(buttons.every((button) => button.onPressed == null), isTrue);
   });
 
   testWidgets('says when it is too late to cancel', (tester) async {
@@ -182,6 +227,8 @@ void main() {
       find.text('Buchungen können bis 2 Stunden vor Beginn storniert werden.'),
       findsOneWidget,
     );
+
+    expect(find.widgetWithText(TextButton, 'Verlegen'), findsNWidgets(2));
 
     await tester.tap(find.widgetWithText(TextButton, 'Stornieren').first);
     await tester.pumpAndSettle();

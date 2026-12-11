@@ -49,4 +49,9 @@ void main() {
   test('the bookings location is fixed', () {
     expect(AppRoutes.bookings, '/bookings');
   });
+
+  test('builds the reschedule location below the bookings', () {
+    expect(AppRoutes.rescheduleBooking('bkg-7'), '/bookings/bkg-7/reschedule');
+    expect(AppRoutes.rescheduleBooking('a/b'), '/bookings/a%2Fb/reschedule');
+  });
 }

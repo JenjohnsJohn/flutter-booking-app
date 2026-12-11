@@ -6,9 +6,11 @@ import '../../core/di/service_locator.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
 import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
 import '../../features/booking/presentation/cubit/my_bookings_cubit.dart';
+import '../../features/booking/presentation/cubit/reschedule_booking_cubit.dart';
 import '../../features/booking/presentation/pages/available_slots_page.dart';
 import '../../features/booking/presentation/pages/confirm_booking_page.dart';
 import '../../features/booking/presentation/pages/my_bookings_page.dart';
+import '../../features/booking/presentation/pages/reschedule_booking_page.dart';
 import '../../features/catalogue/presentation/cubit/catalogue_cubit.dart';
 import '../../features/catalogue/presentation/cubit/service_details_cubit.dart';
 import '../../features/catalogue/presentation/pages/catalogue_page.dart';
@@ -110,10 +112,36 @@ GoRouter createAppRouter(
         path: AppRoutes.bookings,
         builder: (context, state) => BlocProvider(
           create: (_) => sl<MyBookingsCubit>()..load(),
-          child: MyBookingsPage(
-            onBrowseServices: () => context.go(AppRoutes.catalogue),
+          // The Builder gives the callback a context below the provider.
+          child: Builder(
+            builder: (context) => MyBookingsPage(
+              onBrowseServices: () => context.go(AppRoutes.catalogue),
+              onReschedule: (booking) async {
+                final bookings = context.read<MyBookingsCubit>();
+                await context.push(AppRoutes.rescheduleBooking(booking.id));
+                // Back on this screen the booking may have a new time.
+                if (!bookings.isClosed) await bookings.load();
+              },
+            ),
           ),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.rescheduleBookingPattern,
+        builder: (context, state) {
+          final bookingId = state.pathParameters[AppRoutes.bookingIdParam]!;
+          // Opened from a link there is nothing to go back to.
+          void backToBookings() =>
+              context.canPop() ? context.pop() : context.go(AppRoutes.bookings);
+          return BlocProvider(
+            create: (_) => sl<RescheduleBookingCubit>()..load(bookingId),
+            child: RescheduleBookingPage(
+              bookingId: bookingId,
+              onDone: backToBookings,
+              onBackToBookings: backToBookings,
+            ),
+          );
+        },
       ),
     ],
     errorBuilder: (context, state) => _UnknownLocationPage(

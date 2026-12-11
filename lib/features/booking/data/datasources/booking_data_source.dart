@@ -18,12 +18,29 @@ abstract interface class BookingDataSource {
   /// Cancels the booking with [bookingId]. Completes normally when there is
   /// no such booking, so a repeated request is harmless.
   Future<void> cancelBooking(String bookingId);
+
+  /// Moves the booking with [bookingId] to [start] in one step and returns
+  /// it as decoded JSON. The booking keeps its id.
+  ///
+  /// Throws a [SlotConflict] when the new time is not free, and a
+  /// [BookingMissing] when there is no such booking. In both cases nothing
+  /// has changed.
+  Future<Map<String, Object?>> rescheduleBooking(
+    String bookingId,
+    DateTime start,
+  );
 }
 
 /// The backend refused a booking because the time is not free (an HTTP 409
 /// once the real API is wired in).
 class SlotConflict implements Exception {
   const SlotConflict();
+}
+
+/// The backend does not know the booking (an HTTP 404 once the real API is
+/// wired in).
+class BookingMissing implements Exception {
+  const BookingMissing();
 }
 
 /// Sample schedule used until the backend is wired in: hourly slots from
@@ -93,6 +110,23 @@ class InMemoryBookingDataSource implements BookingDataSource {
   @override
   Future<void> cancelBooking(String bookingId) async {
     _bookings.remove(bookingId);
+  }
+
+  @override
+  Future<Map<String, Object?>> rescheduleBooking(
+    String bookingId,
+    DateTime start,
+  ) async {
+    final booking = _bookings[bookingId];
+    if (booking == null) throw const BookingMissing();
+
+    final local = start.toLocal();
+    // Its own time counts as taken, so it is checked first: moving a
+    // booking to where it already is changes nothing and is not a conflict.
+    if (booking['start'] == _wireTime(local)) return booking;
+    if (!_isOnSchedule(local) || !_isFree(local)) throw const SlotConflict();
+
+    return _bookings[bookingId] = {...booking, 'start': _wireTime(local)};
   }
 
   static String _wireTime(DateTime time) => time.toUtc().toIso8601String();

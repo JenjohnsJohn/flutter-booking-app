@@ -64,6 +64,23 @@ class BookingRepositoryImpl implements BookingRepository {
     }
   }
 
+  @override
+  Future<Booking> reschedule(String bookingId, DateTime start) async {
+    try {
+      return _bookingFromJson(
+        await _dataSource.rescheduleBooking(bookingId, start),
+      );
+    } on SlotConflict {
+      throw const SlotUnavailableException();
+    } on BookingMissing {
+      throw const BookingNotFoundException();
+    } on FormatException catch (error) {
+      throw BookingException('Malformed booking response', cause: error);
+    } on Exception catch (error) {
+      throw BookingException('Could not move the booking', cause: error);
+    }
+  }
+
   static Booking _bookingFromJson(Map<String, Object?> json) {
     if (json case {
       'id': final String id,

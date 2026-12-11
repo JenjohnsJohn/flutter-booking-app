@@ -2,6 +2,9 @@ import 'package:booking_app/app/app.dart';
 import 'package:booking_app/app/config/app_config.dart';
 import 'package:booking_app/app/router/app_routes.dart';
 import 'package:booking_app/core/di/service_locator.dart';
+import 'package:booking_app/features/booking/domain/usecases/book_slot.dart';
+import 'package:booking_app/features/booking/domain/usecases/get_available_slots.dart';
+import 'package:booking_app/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -164,6 +167,71 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel booking'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('You have no upcoming bookings.'), findsOneWidget);
+  });
+
+  testWidgets('moves a booking to another time from my bookings', (
+    tester,
+  ) async {
+    await _pumpApp(tester, initialLocation: AppRoutes.bookings);
+    final slots = sl<GetAvailableSlots>();
+    final free = await tester.runAsync(() => slots('svc-interior'));
+    // The last free time is days ahead, so the booking can still be moved
+    // whatever the time of day the test runs at.
+    final booked = await tester.runAsync(
+      () => sl<BookSlot>()('svc-interior', free!.last.start),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+    String when(DateTime start) => l10n.bookingWhen(start, start);
+
+    // Leaving and coming back loads the list again.
+    await tester.tap(find.text('Browse services'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('My bookings'));
+    await tester.pumpAndSettle();
+    expect(find.text(when(booked!.start)), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Move'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Move booking'), findsOneWidget);
+    expect(find.text('Interior clean'), findsOneWidget);
+    expect(find.text('Current time: ${when(booked.start)}'), findsOneWidget);
+
+    await tester.tap(find.byType(ListTile).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Move the booking to this time?'), findsOneWidget);
+    final newTime = tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining(', '),
+          ),
+        )
+        .data!;
+    expect(newTime, isNot(when(booked.start)));
+    await tester.tap(find.widgetWithText(FilledButton, 'Move booking'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your booking was moved.'), findsOneWidget);
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'My bookings'), findsOneWidget);
+    expect(find.text(newTime), findsOneWidget);
+    expect(find.text(when(booked.start)), findsNothing);
+  });
+
+  testWidgets('a reschedule link to a booking that is gone leads to my '
+      'bookings', (tester) async {
+    await _pumpApp(
+      tester,
+      initialLocation: AppRoutes.rescheduleBooking('bkg-gone'),
+    );
+    expect(find.text('This booking can no longer be changed.'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'My bookings'));
     await tester.pumpAndSettle();
 
     expect(find.text('You have no upcoming bookings.'), findsOneWidget);

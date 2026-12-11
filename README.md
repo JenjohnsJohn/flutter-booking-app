@@ -24,7 +24,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Free times of a service for the next seven days | done |
 | Booking a time: pick, confirm, handle a time that was just taken | done |
 | My bookings: upcoming appointments, cancel up to two hours ahead | done |
-| Reschedule a booking | next |
+| Moving a booking to another time, in one request | done |
 | Auth, server-side search and paging | planned |
 | Offline-first storage and sync | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -86,10 +86,11 @@ lib/
     booking/
       domain/          TimeSlot, Booking and UpcomingBooking entities, repository
                        contract, GetAvailableSlots, BookSlot,
-                       GetUpcomingBookings, CancelBooking
+                       GetUpcomingBookings, CancelBooking, RescheduleBooking
       data/            data source, repository implementation
-      presentation/    cubits and pages for the free times, the confirmation
-                       and my bookings
+      presentation/    cubits and pages for the free times, the confirmation,
+                       my bookings and moving a booking; the shared list of
+                       times
 test/                  mirrors lib/
 config/                one JSON file per environment
 ```
@@ -136,7 +137,8 @@ are gone after a restart.
 | `/services/:serviceId` | Details of one service |
 | `/services/:serviceId/times` | Free times of that service |
 | `/services/:serviceId/times/confirm?start=<UTC timestamp>` | Confirm a booking at that time |
-| `/bookings` | The customer's upcoming bookings, with cancel |
+| `/bookings` | The customer's upcoming bookings, with cancel and move |
+| `/bookings/:bookingId/reschedule` | Move that booking to another time |
 | anything else | "Page not found" with a way back to the catalogue |
 
 Locations are built in [`app_routes.dart`](lib/app/router/app_routes.dart) and
@@ -244,9 +246,29 @@ language, add `app_<code>.arb`.
   lost response does no harm.
 - **One cancellation at a time, shown where it happens.** The state carries
   the id of the booking that is being cancelled: its row shows a progress
-  indicator, the other rows are locked, and the cubit ignores a second
+  indicator, every button is locked, and the cubit ignores a second
   request. Cancelling asks first, in a dialog that repeats service, day and
   time.
+- **Moving a booking is one request, not "cancel, then book".** The
+  repository has a `reschedule` of its own, and the data source moves the
+  booking in one step or not at all. With two requests the customer could
+  lose the old time and then find the new one taken; this way a failed move
+  always leaves the booking as it was. The booking keeps its id.
+- **Moving follows the cancellation rule.** `RescheduleBooking` refuses a
+  booking that starts in less than two hours, with the same constant as
+  `CancelBooking`, so "move it to next week" is not a way around the
+  cancellation notice. The new time needs the same 30 minutes of lead time
+  as a fresh booking. Both checks run before any request goes out.
+- **The reschedule location carries only the booking id.** The screen loads
+  the booking and the free times of its service itself, so it works as a
+  link (from a reminder, say) and never shows a time that travelled in a
+  URL and went stale. A booking that was cancelled, has started or never
+  existed gets one message and a way to "My bookings".
+- **Each way a move can fail has its own outcome.** A time that was just
+  taken leaves the list and the customer picks another; "too late" explains
+  the rule; a booking that is gone ends the screen; anything else keeps the
+  list for another try. The list of times is one widget shared with the
+  booking flow, and it is locked while a move is running.
 - **Prices are integers in the smallest currency unit.** No floating-point
   rounding in calculations; formatting happens at the edge.
 - **Generated localisation code is not checked in.** `flutter pub get`
