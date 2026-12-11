@@ -216,6 +216,75 @@ void main() {
     });
   });
 
+  group('moving a booking', () {
+    final newStart = DateTime(2026, 12, 9, 11);
+
+    test('returns the booking with its new time', () async {
+      when(() => dataSource.rescheduleBooking('bkg-7', newStart)).thenAnswer(
+        (_) async => {
+          'id': 'bkg-7',
+          'service_id': 'svc-1',
+          'start': newStart.toUtc().toIso8601String(),
+        },
+      );
+
+      expect(
+        await repository.reschedule('bkg-7', newStart),
+        Booking(id: 'bkg-7', serviceId: 'svc-1', start: newStart),
+      );
+    });
+
+    test('reports a time that is not free as unavailable', () {
+      when(() => dataSource.rescheduleBooking('bkg-7', newStart))
+          .thenThrow(const SlotConflict());
+
+      expect(
+        repository.reschedule('bkg-7', newStart),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+    });
+
+    test('reports a booking the backend does not know as not found', () {
+      when(() => dataSource.rescheduleBooking('bkg-7', newStart))
+          .thenThrow(const BookingMissing());
+
+      expect(
+        repository.reschedule('bkg-7', newStart),
+        throwsA(isA<BookingNotFoundException>()),
+      );
+    });
+
+    test('reports a malformed payload as a BookingException', () {
+      when(() => dataSource.rescheduleBooking('bkg-7', newStart))
+          .thenAnswer((_) async => {'id': 'bkg-7'});
+
+      expect(
+        repository.reschedule('bkg-7', newStart),
+        throwsA(
+          isA<BookingException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<FormatException>(),
+          ),
+        ),
+      );
+    });
+
+    test('reports a data source failure as a plain BookingException', () {
+      when(() => dataSource.rescheduleBooking('bkg-7', newStart))
+          .thenThrow(Exception('offline'));
+
+      expect(
+        repository.reschedule('bkg-7', newStart),
+        throwsA(
+          isA<BookingException>()
+              .having((e) => e, 'type', isNot(isA<SlotUnavailableException>()))
+              .having((e) => e, 'type', isNot(isA<BookingNotFoundException>())),
+        ),
+      );
+    });
+  });
+
   group('the sample data source', () {
     late BookingRepositoryImpl sample;
 
@@ -311,6 +380,63 @@ void main() {
 
     test('cancelling an unknown booking succeeds', () {
       expect(sample.cancel('bkg-none'), completes);
+    });
+
+    test('moves a booking: same id, new time taken, old time free', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.where((slot) => !slot.isTaken).toList();
+      final booking = await sample.book('svc-1', free[0].start);
+
+      final moved = await sample.reschedule(booking.id, free[1].start);
+
+      expect(
+        moved,
+        Booking(id: booking.id, serviceId: 'svc-1', start: free[1].start),
+      );
+      expect(await sample.getBookings(), [moved]);
+      final after = await sample.getSlots('svc-1', from: _from, to: _to);
+      bool isTaken(DateTime start) =>
+          after.singleWhere((slot) => slot.start == start).isTaken;
+      expect(isTaken(free[0].start), isFalse);
+      expect(isTaken(free[1].start), isTrue);
+    });
+
+    test('leaves a booking as it was when the new time is not free', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.where((slot) => !slot.isTaken).toList();
+      final booking = await sample.book('svc-1', free[0].start);
+      await sample.book('svc-2', free[1].start);
+
+      await expectLater(
+        sample.reschedule(booking.id, free[1].start),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+      await expectLater(
+        sample.reschedule(booking.id, DateTime(2026, 12, 8, 20)),
+        throwsA(isA<SlotUnavailableException>()),
+      );
+
+      expect((await sample.getBookings()).first, booking);
+    });
+
+    test('moving a booking to its own time changes nothing', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.firstWhere((slot) => !slot.isTaken);
+      final booking = await sample.book('svc-1', free.start);
+
+      expect(await sample.reschedule(booking.id, free.start), booking);
+    });
+
+    test('does not know a booking that was cancelled', () async {
+      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final free = slots.where((slot) => !slot.isTaken).toList();
+      final booking = await sample.book('svc-1', free[0].start);
+      await sample.cancel(booking.id);
+
+      expect(
+        sample.reschedule(booking.id, free[1].start),
+        throwsA(isA<BookingNotFoundException>()),
+      );
     });
 
     test('refuses a time that is not on the schedule', () {
