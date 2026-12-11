@@ -198,6 +198,66 @@
   "@cancelBookingFailed": {
     "description": "Shown above the list when cancelling failed for a reason that may pass, such as no connection."
   },
+  "actionReschedule": "Move",
+  "@actionReschedule": {
+    "description": "Short button next to an appointment in the list. It opens the screen for moving the appointment to another time."
+  },
+  "rescheduleTitle": "Move booking",
+  "@rescheduleTitle": {
+    "description": "App bar title of the screen on which an appointment is moved to another time."
+  },
+  "rescheduleCurrentTime": "Current time: {when}",
+  "@rescheduleCurrentTime": {
+    "description": "Shows when the appointment takes place at the moment, above the list of times it can be moved to.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "Tuesday, December 8, 2026, 2:30 PM"
+      }
+    }
+  },
+  "rescheduleQuestion": "Move the booking to this time?",
+  "@rescheduleQuestion": {
+    "description": "Title of the dialog that asks before an appointment is moved; the new day and time follow below it."
+  },
+  "actionMoveBooking": "Move booking",
+  "@actionMoveBooking": {
+    "description": "Dialog button that moves the appointment to the new time."
+  },
+  "actionKeepTime": "Keep current time",
+  "@actionKeepTime": {
+    "description": "Dialog button that closes the dialog and leaves the appointment at its current time."
+  },
+  "rescheduleDone": "Your booking was moved.",
+  "@rescheduleDone": {
+    "description": "Shown above the new day and time once the appointment was moved."
+  },
+  "rescheduleSlotUnavailable": "That time is no longer available. Please choose another one.",
+  "@rescheduleSlotUnavailable": {
+    "description": "Shown above the list when the chosen new time was taken by someone else or is now too close. The appointment is still at its old time."
+  },
+  "rescheduleTooLate": "Bookings can be moved up to {hours} hours before they start.",
+  "@rescheduleTooLate": {
+    "description": "Shown above the list when the appointment starts too soon to be moved.",
+    "placeholders": {
+      "hours": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "rescheduleFailed": "The booking could not be moved.",
+  "@rescheduleFailed": {
+    "description": "Shown above the list when moving failed for a reason that may pass, such as no connection. The appointment is still at its old time."
+  },
+  "rescheduleNotPossible": "This booking can no longer be changed.",
+  "@rescheduleNotPossible": {
+    "description": "Shown instead of the list of times when the appointment was cancelled, has already started or does not exist."
+  },
+  "rescheduleLoadFailed": "The booking could not be loaded.",
+  "@rescheduleLoadFailed": {
+    "description": "Shown when loading the appointment or the free times failed."
+  },
   "pageNotFoundTitle": "Page not found",
   "@pageNotFoundTitle": {
     "description": "App bar title for a location that matches no screen."
