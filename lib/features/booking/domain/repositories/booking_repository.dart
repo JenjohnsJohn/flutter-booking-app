@@ -40,6 +40,16 @@ class BookingNotFoundException extends BookingException {
   const BookingNotFoundException() : super('The booking does not exist');
 }
 
+/// What became of a cancellation.
+enum CancelOutcome {
+  /// The backend has it; the time is free again.
+  confirmed,
+
+  /// The backend could not be reached. The cancellation is kept on the
+  /// device and sent later; for the customer the booking is cancelled.
+  waitingForConnection,
+}
+
 /// The domain's view of the schedule. Implemented in the data layer.
 abstract interface class BookingRepository {
   /// Returns the slots of the service with [serviceId] that start at or
@@ -61,16 +71,27 @@ abstract interface class BookingRepository {
   Future<Booking> book(String serviceId, DateTime start);
 
   /// Returns every booking of the customer, past ones included, in no
-  /// particular order.
+  /// particular order. A booking whose cancellation is still waiting to be
+  /// sent is left out: the customer has cancelled it.
   ///
   /// Throws a [BookingException] on failure.
   Future<List<Booking>> getBookings();
 
-  /// Cancels the booking with [bookingId] and frees its time. Cancelling a
-  /// booking that is already gone succeeds.
+  /// Cancels the booking with [bookingId]. Cancelling a booking that is
+  /// already gone succeeds.
   ///
-  /// Throws a [BookingException] on failure.
-  Future<void> cancel(String bookingId);
+  /// A missing connection is not a failure: the cancellation is then kept
+  /// on the device and the result is [CancelOutcome.waitingForConnection].
+  ///
+  /// Throws a [BookingException] when the cancellation could not even be
+  /// kept.
+  Future<CancelOutcome> cancel(String bookingId);
+
+  /// Tries to send the cancellations that are waiting for a connection and
+  /// returns how many are still waiting afterwards.
+  ///
+  /// Does not throw: whatever cannot be sent now stays where it is.
+  Future<int> sendUnsentCancellations();
 
   /// Moves the booking with [bookingId] to [start] and returns it with its
   /// new time. The old time is given up only if the new one could be taken:
