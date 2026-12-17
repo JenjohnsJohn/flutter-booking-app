@@ -602,6 +602,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.1"
+  write_outbox:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: "0be6f445a96c4655bf39cfa445cf9b039dfd5477"
+      resolved-ref: "0be6f445a96c4655bf39cfa445cf9b039dfd5477"
+      url: "https://github.com/JenjohnsJohn/write_outbox.git"
+    source: git
+    version: "0.3.2"
   yaml:
     dependency: transitive
     description:
