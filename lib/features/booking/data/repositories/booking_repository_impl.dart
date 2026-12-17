@@ -2,11 +2,13 @@ import '../../domain/entities/booking.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/repositories/booking_repository.dart';
 import '../datasources/booking_data_source.dart';
+import '../sync/cancellation_outbox.dart';
 
 class BookingRepositoryImpl implements BookingRepository {
-  const BookingRepositoryImpl(this._dataSource);
+  const BookingRepositoryImpl(this._dataSource, this._cancellations);
 
   final BookingDataSource _dataSource;
+  final CancellationOutbox _cancellations;
 
   @override
   Future<List<TimeSlot>> getSlots(
@@ -47,7 +49,15 @@ class BookingRepositoryImpl implements BookingRepository {
   Future<List<Booking>> getBookings() async {
     try {
       final payload = await _dataSource.fetchBookings();
-      return [for (final json in payload) _bookingFromJson(json)];
+      // Read after the request: a cancellation made while it was running
+      // must not bring its booking back into the list.
+      final cancelled = await _cancellations.pendingBookingIds();
+      return [
+        for (final json in payload)
+          if (_bookingFromJson(json) case final booking
+              when !cancelled.contains(booking.id))
+            booking,
+      ];
     } on FormatException catch (error) {
       throw BookingException('Malformed bookings response', cause: error);
     } on Exception catch (error) {
@@ -56,11 +66,28 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<void> cancel(String bookingId) async {
+  Future<CancelOutcome> cancel(String bookingId) async {
     try {
-      await _dataSource.cancelBooking(bookingId);
+      // Kept first and sent second, so the cancellation survives whatever
+      // happens to the request.
+      await _cancellations.add(bookingId);
+      await _cancellations.flush();
+      final waiting = await _cancellations.pendingBookingIds();
+      return waiting.contains(bookingId) ? .waitingForConnection : .confirmed;
     } on Exception catch (error) {
       throw BookingException('Could not cancel the booking', cause: error);
+    }
+  }
+
+  @override
+  Future<int> sendUnsentCancellations() async {
+    try {
+      await _cancellations.flush();
+      return (await _cancellations.pendingBookingIds()).length;
+    } on Exception {
+      // The store could not be read. Nothing can be said or sent now; the
+      // next call tries again.
+      return 0;
     }
   }
 
