@@ -26,7 +26,8 @@ status table below is kept honest: only ticked items are in the repository.
 | My bookings: upcoming appointments, cancel up to two hours ahead | done |
 | Moving a booking to another time, in one request | done |
 | Auth, server-side search and paging | planned |
-| Offline-first storage and sync | planned |
+| Cancelling without a connection: kept in an outbox, sent later | done |
+| Offline-first storage (bookings readable offline, outbox that survives a restart) | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
 | Accessibility pass | planned |
 
@@ -86,8 +87,10 @@ lib/
     booking/
       domain/          TimeSlot, Booking and UpcomingBooking entities, repository
                        contract, GetAvailableSlots, BookSlot,
-                       GetUpcomingBookings, CancelBooking, RescheduleBooking
+                       GetUpcomingBookings, CancelBooking, RescheduleBooking,
+                       SendUnsentCancellations
       data/            data source, repository implementation
+        sync/          the outbox for cancellations made without a connection
       presentation/    cubits and pages for the free times, the confirmation,
                        my bookings and moving a booking; the shared list of
                        times
@@ -249,6 +252,29 @@ language, add `app_<code>.arb`.
   indicator, every button is locked, and the cubit ignores a second
   request. Cancelling asks first, in a dialog that repeats service, day and
   time.
+- **A cancellation does not need a connection; making or moving a booking
+  does.** Cancelling is the one request nobody else can get in the way of,
+  and the backend accepts it twice, so it is safe to keep on the device and
+  send later. It goes into an outbox
+  ([`write_outbox`](https://github.com/JenjohnsJohn/write_outbox), a small
+  package written for this app) before the request is tried; when the
+  request fails, the booking still leaves the list and a note says that the
+  cancellation will be sent. A new or moved booking can be refused because
+  the time was taken meanwhile, and telling the customer "booked" before
+  the backend agreed would be a promise the app cannot keep.
+- **The backend stays the source of truth for the list.** "My bookings"
+  first sends what is waiting, then loads, then leaves out the bookings
+  whose cancellation is still waiting. Nothing is merged or guessed on the
+  device.
+- **A cancellation that cannot be delivered comes back.** After 20 failed
+  attempts, spread out by exponential backoff, it is given up and the
+  booking is listed again: visible and cancellable once more is better than
+  hidden while the business still expects the customer.
+- **Known limit: the outbox is in memory for now**, like the bookings of
+  the sample backend, so a cancellation made offline is lost when the app
+  is closed before it was sent. The store sits behind an interface and is
+  registered in one line of the service locator; a persistent one comes
+  with local storage.
 - **Moving a booking is one request, not "cancel, then book".** The
   repository has a `reschedule` of its own, and the data source moves the
   booking in one step or not at all. With two requests the customer could
