@@ -51,11 +51,22 @@ class BookingMissing implements Exception {
 /// time booked for one service is taken for every other service too.
 /// Bookings are kept in memory and are gone after a restart.
 class InMemoryBookingDataSource implements BookingDataSource {
+  /// [run] becomes part of every booking id and tells one start of the app
+  /// from the next. Leave it out to get one from the clock.
+  InMemoryBookingDataSource({String? run})
+    : _run = run ?? DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+
   static const int _openingHour = 9;
   static const int _lastSlotHour = 16;
 
   /// Bookings made through [createBooking], by id, in the wire format.
   final Map<String, Map<String, Object?>> _bookings = {};
+
+  /// A real backend never hands out an id twice. The counter below starts
+  /// again with every start of the app, so the ids carry this as well:
+  /// a cancellation that was kept on the device before a restart must not
+  /// match a booking made after it.
+  final String _run;
 
   /// Ids are numbered on, so the id of a cancelled booking is not reused.
   int _lastId = 0;
@@ -94,7 +105,7 @@ class InMemoryBookingDataSource implements BookingDataSource {
     final local = start.toLocal();
     if (!_isOnSchedule(local) || !_isFree(local)) throw const SlotConflict();
 
-    final id = 'bkg-${++_lastId}';
+    final id = 'bkg-$_run-${++_lastId}';
     return _bookings[id] = {
       'id': id,
       'service_id': serviceId,
