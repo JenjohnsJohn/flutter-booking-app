@@ -19,13 +19,25 @@ void main() {
   setUp(() {
     repository = _MockBookingRepository();
     cancelBooking = CancelBooking(repository, now: () => _now);
-    when(() => repository.cancel(any())).thenAnswer((_) async {});
+    when(() => repository.cancel(any()))
+        .thenAnswer((_) async => CancelOutcome.confirmed);
   });
 
   test('cancels a booking that is far enough ahead', () async {
-    await cancelBooking(_bookingAt(DateTime(2026, 12, 9, 10)));
+    final outcome = await cancelBooking(_bookingAt(DateTime(2026, 12, 9, 10)));
 
+    expect(outcome, CancelOutcome.confirmed);
     verify(() => repository.cancel('bkg-1')).called(1);
+  });
+
+  test('passes on that the cancellation waits for a connection', () async {
+    when(() => repository.cancel(any()))
+        .thenAnswer((_) async => CancelOutcome.waitingForConnection);
+
+    expect(
+      await cancelBooking(_bookingAt(DateTime(2026, 12, 9, 10))),
+      CancelOutcome.waitingForConnection,
+    );
   });
 
   test('still cancels exactly two hours before the start', () async {
