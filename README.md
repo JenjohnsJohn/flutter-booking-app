@@ -27,7 +27,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Moving a booking to another time, in one request | done |
 | Auth, server-side search and paging | planned |
 | Cancelling without a connection: kept in an outbox, sent later | done |
-| Offline-first storage (bookings readable offline, outbox that survives a restart) | planned |
+| Unsent cancellations survive a restart (outbox in a file) | done |
+| Offline-first storage (bookings readable offline) | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
 | Accessibility pass | planned |
 
@@ -91,6 +92,7 @@ lib/
                        SendUnsentCancellations
       data/            data source, repository implementation
         sync/          the outbox for cancellations made without a connection
+                       and the file it is kept in
       presentation/    cubits and pages for the free times, the confirmation,
                        my bookings and moving a booking; the shared list of
                        times
@@ -270,11 +272,23 @@ language, add `app_<code>.arb`.
   attempts, spread out by exponential backoff, it is given up and the
   booking is listed again: visible and cancellable once more is better than
   hidden while the business still expects the customer.
-- **Known limit: the outbox is in memory for now**, like the bookings of
-  the sample backend, so a cancellation made offline is lost when the app
-  is closed before it was sent. The store sits behind an interface and is
-  registered in one line of the service locator; a persistent one comes
-  with local storage.
+- **An unsent cancellation survives a restart.** The outbox is kept in a
+  file in the app's support directory (one JSON line per cancellation,
+  written to a temporary file and renamed, so a crash leaves the old list
+  or the new one). `main` opens it before the first frame and hands it to
+  the service locator; tests leave it out and get a store in memory. A file
+  is enough for a handful of entries, and it keeps a database out of the
+  app until bookings themselves are stored on the device.
+- **A damaged outbox file must not lock the customer out.** A file that
+  cannot be read is moved aside and a new one is started. The cancellations
+  in it are lost, so their bookings are listed again and can be cancelled
+  once more; the alternative would be a list of bookings that never loads.
+  Without a usable directory the app falls back to memory for that run.
+- **The sample backend never hands out a booking id twice,** not even
+  across restarts: the ids carry a part that changes with every start.
+  Otherwise a cancellation kept from the last run could match a booking
+  made in this one. A real backend gives that guarantee anyway; a stand-in
+  has to give it too once something on the device outlives the process.
 - **Moving a booking is one request, not "cancel, then book".** The
   repository has a `reschedule` of its own, and the data source moves the
   booking in one step or not at all. With two requests the customer could
