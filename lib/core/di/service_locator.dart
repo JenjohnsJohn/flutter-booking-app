@@ -1,14 +1,17 @@
 import 'package:get_it/get_it.dart';
+import 'package:write_outbox/write_outbox.dart';
 
 import '../../app/config/app_config.dart';
 import '../../features/booking/data/datasources/booking_data_source.dart';
 import '../../features/booking/data/repositories/booking_repository_impl.dart';
+import '../../features/booking/data/sync/cancellation_outbox.dart';
 import '../../features/booking/domain/repositories/booking_repository.dart';
 import '../../features/booking/domain/usecases/book_slot.dart';
 import '../../features/booking/domain/usecases/cancel_booking.dart';
 import '../../features/booking/domain/usecases/get_available_slots.dart';
 import '../../features/booking/domain/usecases/get_upcoming_bookings.dart';
 import '../../features/booking/domain/usecases/reschedule_booking.dart';
+import '../../features/booking/domain/usecases/send_unsent_cancellations.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
 import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
 import '../../features/booking/presentation/cubit/my_bookings_cubit.dart';
@@ -40,8 +43,12 @@ void configureDependencies(AppConfig config) {
       () => CatalogueRepositoryImpl(sl()),
     )
     ..registerLazySingleton<BookingDataSource>(InMemoryBookingDataSource.new)
+    // Unsent cancellations live in memory for now, like the bookings of the
+    // sample backend. A store that survives a restart goes in here.
+    ..registerLazySingleton<OutboxStore>(InMemoryOutboxStore.new)
+    ..registerLazySingleton(() => CancellationOutbox(sl(), store: sl()))
     ..registerLazySingleton<BookingRepository>(
-      () => BookingRepositoryImpl(sl()),
+      () => BookingRepositoryImpl(sl(), sl()),
     )
     // Domain
     ..registerFactory(() => GetBookableServices(sl()))
@@ -50,12 +57,13 @@ void configureDependencies(AppConfig config) {
     ..registerFactory(() => BookSlot(sl()))
     ..registerFactory(() => GetUpcomingBookings(sl(), sl()))
     ..registerFactory(() => CancelBooking(sl()))
+    ..registerFactory(() => SendUnsentCancellations(sl()))
     ..registerFactory(() => RescheduleBooking(sl()))
     // Presentation
     ..registerFactory(() => CatalogueCubit(sl()))
     ..registerFactory(() => ServiceDetailsCubit(sl()))
     ..registerFactory(() => AvailableSlotsCubit(sl()))
     ..registerFactory(() => ConfirmBookingCubit(sl()))
-    ..registerFactory(() => MyBookingsCubit(sl(), sl()))
+    ..registerFactory(() => MyBookingsCubit(sl(), sl(), sl()))
     ..registerFactory(() => RescheduleBookingCubit(sl(), sl(), sl()));
 }

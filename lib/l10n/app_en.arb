@@ -198,6 +198,16 @@
   "@cancelBookingFailed": {
     "description": "Shown above the list when cancelling failed for a reason that may pass, such as no connection."
   },
+  "cancellationsUnsent": "{count, plural, =1{Cancelled. This will be sent as soon as you are online again.} other{{count} cancellations will be sent as soon as you are online again.}}",
+  "@cancellationsUnsent": {
+    "description": "Shown above the list of appointments when cancellations were made without a connection. The appointments are already gone from the list; the app sends the cancellations later by itself.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "actionReschedule": "Move",
   "@actionReschedule": {
     "description": "Short button next to an appointment in the list. It opens the screen for moving the appointment to another time."

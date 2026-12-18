@@ -1,12 +1,39 @@
 import 'package:booking_app/features/booking/data/datasources/booking_data_source.dart';
 import 'package:booking_app/features/booking/data/repositories/booking_repository_impl.dart';
+import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:write_outbox/write_outbox.dart';
 
 class _MockBookingDataSource extends Mock implements BookingDataSource {}
+
+/// A store that cannot save, as when the disk is full.
+class _BrokenStore implements OutboxStore {
+  @override
+  Future<List<OutboxEntry>> loadAll() async => const [];
+
+  @override
+  Future<void> put(OutboxEntry entry) => throw const FormatException('full');
+
+  @override
+  Future<void> remove(String id) async {}
+}
+
+BookingRepositoryImpl _repositoryOn(
+  BookingDataSource dataSource, {
+  OutboxStore? store,
+  DateTime Function() now = DateTime.now,
+}) => BookingRepositoryImpl(
+  dataSource,
+  CancellationOutbox(
+    dataSource,
+    store: store ?? InMemoryOutboxStore(),
+    now: now,
+  ),
+);
 
 final _from = DateTime(2026, 12, 8, 9, 15);
 final _to = DateTime(2026, 12, 15, 9, 15);
@@ -17,7 +44,7 @@ void main() {
 
   setUp(() {
     dataSource = _MockBookingDataSource();
-    repository = BookingRepositoryImpl(dataSource);
+    repository = _repositoryOn(dataSource);
   });
 
   void givenPayload(List<Map<String, Object?>> payload) {
@@ -200,19 +227,132 @@ void main() {
   });
 
   group('cancelling a booking', () {
-    test('asks the data source to cancel it', () async {
-      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {});
+    Map<String, Object?> payload(String id) => {
+      'id': id,
+      'service_id': 'svc-1',
+      'start': '2026-12-08T10:00:00Z',
+    };
 
-      await repository.cancel('bkg-7');
-
-      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    setUp(() {
+      when(dataSource.fetchBookings)
+          .thenAnswer((_) async => [payload('bkg-7'), payload('bkg-8')]);
     });
 
-    test('reports a data source failure as a BookingException', () {
+    Future<List<String>> listedIds() async => [
+      for (final booking in await repository.getBookings()) booking.id,
+    ];
+
+    test('is confirmed when the data source took it', () async {
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {});
+
+      expect(await repository.cancel('bkg-7'), CancelOutcome.confirmed);
+
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+      expect(await repository.sendUnsentCancellations(), 0);
+    });
+
+    test('waits for a connection when the data source cannot be reached, '
+        'and the booking is not listed any more', () async {
       when(() => dataSource.cancelBooking('bkg-7'))
           .thenThrow(Exception('offline'));
 
+      expect(
+        await repository.cancel('bkg-7'),
+        CancelOutcome.waitingForConnection,
+      );
+
+      // The backend still has the booking; the customer no longer sees it.
+      expect(await listedIds(), ['bkg-8']);
+    });
+
+    test('is sent later, once, when the connection is back', () async {
+      var now = DateTime(2026, 12, 7, 9);
+      repository = _repositoryOn(dataSource, now: () => now);
+      var online = false;
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+        if (!online) throw Exception('offline');
+      });
+      await repository.cancel('bkg-7');
+
+      // Right away the retry is not due yet: no second request.
+      expect(await repository.sendUnsentCancellations(), 1);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+
+      online = true;
+      now = now.add(const Duration(minutes: 1));
+      expect(await repository.sendUnsentCancellations(), 0);
+      expect(await repository.sendUnsentCancellations(), 0);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
+    test('cancelling the same booking again while it waits does not queue '
+        'a second request', () async {
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(Exception('offline'));
+
+      await repository.cancel('bkg-7');
+      await repository.cancel('bkg-7');
+
+      expect(await repository.sendUnsentCancellations(), 1);
+    });
+
+    test(
+      'a waiting cancellation does not hold up another booking\'s',
+      () async {
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(Exception('offline'));
+        when(() => dataSource.cancelBooking('bkg-8')).thenAnswer((_) async {});
+
+        await repository.cancel('bkg-7');
+
+        expect(await repository.cancel('bkg-8'), CancelOutcome.confirmed);
+      },
+    );
+
+    test('a cancellation made while the list is loading still hides its '
+        'booking', () async {
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(Exception('offline'));
+      when(dataSource.fetchBookings).thenAnswer((_) async {
+        await repository.cancel('bkg-7');
+        return [payload('bkg-7'), payload('bkg-8')];
+      });
+
+      expect(await listedIds(), ['bkg-8']);
+    });
+
+    test(
+      'gives up after the attempt limit and lists the booking again',
+      () async {
+        var now = DateTime(2026, 12, 7, 9);
+        repository = _repositoryOn(dataSource, now: () => now);
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(Exception('offline'));
+        await repository.cancel('bkg-7');
+        expect(await listedIds(), ['bkg-8']);
+
+        for (
+          var attempt = 1;
+          attempt < CancellationOutbox.maxAttempts;
+          attempt++
+        ) {
+          now = now.add(const Duration(minutes: 10));
+          await repository.sendUnsentCancellations();
+        }
+
+        verify(() => dataSource.cancelBooking('bkg-7'))
+            .called(CancellationOutbox.maxAttempts);
+        expect(await repository.sendUnsentCancellations(), 0);
+        expect(await listedIds(), ['bkg-7', 'bkg-8']);
+      },
+    );
+
+    test('reports a cancellation that could not be kept as a '
+        'BookingException, without a request', () {
+      repository = _repositoryOn(dataSource, store: _BrokenStore());
+
       expect(repository.cancel('bkg-7'), throwsA(isA<BookingException>()));
+      verifyNever(() => dataSource.cancelBooking(any()));
     });
   });
 
@@ -288,7 +428,7 @@ void main() {
   group('the sample data source', () {
     late BookingRepositoryImpl sample;
 
-    setUp(() => sample = BookingRepositoryImpl(InMemoryBookingDataSource()));
+    setUp(() => sample = _repositoryOn(InMemoryBookingDataSource()));
 
     test('matches the wire format and stays inside the range', () async {
       final slots = await sample.getSlots('svc-1', from: _from, to: _to);

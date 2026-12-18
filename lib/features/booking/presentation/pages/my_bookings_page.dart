@@ -32,11 +32,15 @@ class MyBookingsPage extends StatelessWidget {
           MyBookingsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          MyBookingsLoaded(:final bookings) when bookings.isEmpty => _Message(
-            text: l10n.bookingsEmpty,
-            actionLabel: l10n.actionBrowseServices,
-            onAction: onBrowseServices,
-          ),
+          // With unsent cancellations the list is shown even when it is
+          // empty, because the note about them sits above it.
+          MyBookingsLoaded(:final bookings, unsentCancellations: 0)
+              when bookings.isEmpty =>
+            _Message(
+              text: l10n.bookingsEmpty,
+              actionLabel: l10n.actionBrowseServices,
+              onAction: onBrowseServices,
+            ),
           MyBookingsLoaded() => _BookingList(
             state: state,
             onReschedule: onReschedule,
@@ -70,6 +74,8 @@ class _BookingList extends StatelessWidget {
       padding: const .symmetric(vertical: 8),
       children: [
         if (problem != null) _Problem(text: problem),
+        if (state.unsentCancellations > 0)
+          _Unsent(text: l10n.cancellationsUnsent(state.unsentCancellations)),
         for (final upcoming in state.bookings)
           _BookingTile(
             upcoming: upcoming,
@@ -184,6 +190,43 @@ class _Problem extends StatelessWidget {
           borderRadius: .circular(8),
         ),
         child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
+      ),
+    );
+  }
+}
+
+/// Says above the list that cancellations made without a connection are
+/// kept and will be sent. Information, not an error.
+class _Unsent extends StatelessWidget {
+  const _Unsent({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const .fromLTRB(16, 8, 16, 8),
+        padding: const .all(12),
+        decoration: BoxDecoration(
+          color: colors.secondaryContainer,
+          borderRadius: .circular(8),
+        ),
+        child: Row(
+          crossAxisAlignment: .start,
+          children: [
+            Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(color: colors.onSecondaryContainer),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

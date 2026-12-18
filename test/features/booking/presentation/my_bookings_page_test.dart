@@ -136,6 +136,52 @@ void main() {
     expect(browseCalls, 1);
   });
 
+  testWidgets('says that a cancellation made offline will be sent', (
+    tester,
+  ) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings, unsentCancellations: 1));
+
+    expect(
+      find.text(
+        'Cancelled. This will be sent as soon as you are online again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Wash'), findsOneWidget);
+  });
+
+  testWidgets('counts several unsent cancellations', (tester) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings, unsentCancellations: 3));
+
+    expect(
+      find.text(
+        '3 cancellations will be sent as soon as you are online again.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows the note about unsent cancellations instead of "no '
+      'bookings" when the last booking was cancelled offline', (tester) async {
+    await pumpPage(tester, const MyBookingsLoaded([], unsentCancellations: 1));
+
+    expect(
+      find.text(
+        'Cancelled. This will be sent as soon as you are online again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('You have no upcoming bookings.'), findsNothing);
+  });
+
+  testWidgets('says nothing about unsent cancellations when there are none', (
+    tester,
+  ) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings));
+
+    expect(find.byIcon(Icons.cloud_off), findsNothing);
+  });
+
   testWidgets('offers a retry when loading failed', (tester) async {
     when(() => cubit.load()).thenAnswer((_) async {});
     await pumpPage(tester, const MyBookingsFailure());
@@ -211,6 +257,39 @@ void main() {
     );
 
     expect(find.text('The booking could not be cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('translates the note about unsent cancellations to German', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      MyBookingsLoaded(_bookings, unsentCancellations: 1),
+      locale: const Locale('de'),
+    );
+    expect(
+      find.text(
+        'Storniert. Die Stornierung wird gesendet, sobald wieder eine '
+        'Verbindung besteht.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('counts unsent cancellations in German', (tester) async {
+    await pumpPage(
+      tester,
+      MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      locale: const Locale('de'),
+    );
+
+    expect(
+      find.text(
+        '2 Stornierungen werden gesendet, sobald wieder eine Verbindung '
+        'besteht.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('is translated to German', (tester) async {

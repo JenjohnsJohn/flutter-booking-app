@@ -36,6 +36,7 @@
   "actionKeepBooking": "Buchung behalten",
   "cancelBookingTooLate": "Buchungen können bis {hours} Stunden vor Beginn storniert werden.",
   "cancelBookingFailed": "Die Buchung konnte nicht storniert werden.",
+  "cancellationsUnsent": "{count, plural, =1{Storniert. Die Stornierung wird gesendet, sobald wieder eine Verbindung besteht.} other{{count} Stornierungen werden gesendet, sobald wieder eine Verbindung besteht.}}",
   "actionReschedule": "Verlegen",
   "rescheduleTitle": "Buchung verlegen",
   "rescheduleCurrentTime": "Bisheriger Termin: {when}",
