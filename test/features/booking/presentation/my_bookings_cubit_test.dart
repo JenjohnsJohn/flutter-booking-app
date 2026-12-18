@@ -6,6 +6,7 @@ import 'package:booking_app/features/booking/domain/entities/upcoming_booking.da
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:booking_app/features/booking/domain/usecases/cancel_booking.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_upcoming_bookings.dart';
+import 'package:booking_app/features/booking/domain/usecases/send_unsent_cancellations.dart';
 import 'package:booking_app/features/booking/presentation/cubit/my_bookings_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -13,6 +14,9 @@ import 'package:mocktail/mocktail.dart';
 class _MockGetUpcomingBookings extends Mock implements GetUpcomingBookings {}
 
 class _MockCancelBooking extends Mock implements CancelBooking {}
+
+class _MockSendUnsentCancellations extends Mock
+    implements SendUnsentCancellations {}
 
 final _wash = Booking(
   id: 'bkg-1',
@@ -32,17 +36,24 @@ final _bookings = [
 void main() {
   late _MockGetUpcomingBookings getUpcomingBookings;
   late _MockCancelBooking cancelBooking;
+  late _MockSendUnsentCancellations sendUnsentCancellations;
 
-  MyBookingsCubit build() =>
-      MyBookingsCubit(getUpcomingBookings, cancelBooking);
+  MyBookingsCubit build() => MyBookingsCubit(
+    getUpcomingBookings,
+    cancelBooking,
+    sendUnsentCancellations,
+  );
 
   setUpAll(() => registerFallbackValue(_wash));
 
   setUp(() {
     getUpcomingBookings = _MockGetUpcomingBookings();
     cancelBooking = _MockCancelBooking();
+    sendUnsentCancellations = _MockSendUnsentCancellations();
     when(() => getUpcomingBookings()).thenAnswer((_) async => _bookings);
-    when(() => cancelBooking(any())).thenAnswer((_) async {});
+    when(() => cancelBooking(any()))
+        .thenAnswer((_) async => CancelOutcome.confirmed);
+    when(() => sendUnsentCancellations()).thenAnswer((_) async => 0);
   });
 
   test('starts in the loading state', () {
@@ -54,6 +65,22 @@ void main() {
     build: build,
     act: (cubit) => cubit.load(),
     expect: () => [const MyBookingsLoading(), MyBookingsLoaded(_bookings)],
+  );
+
+  blocTest<MyBookingsCubit, MyBookingsState>(
+    'sends unsent cancellations before it loads, and says how many are left',
+    setUp: () =>
+        when(() => sendUnsentCancellations()).thenAnswer((_) async => 2),
+    build: build,
+    act: (cubit) => cubit.load(),
+    expect: () => [
+      const MyBookingsLoading(),
+      MyBookingsLoaded(_bookings, unsentCancellations: 2),
+    ],
+    verify: (_) => verifyInOrder([
+      () => sendUnsentCancellations(),
+      () => getUpcomingBookings(),
+    ]),
   );
 
   blocTest<MyBookingsCubit, MyBookingsState>(
@@ -91,6 +118,56 @@ void main() {
   );
 
   blocTest<MyBookingsCubit, MyBookingsState>(
+    'takes a booking off the list and counts it when the cancellation waits '
+    'for a connection',
+    setUp: () =>
+        when(() => cancelBooking(any()))
+            .thenAnswer((_) async => CancelOutcome.waitingForConnection),
+    build: build,
+    seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 1),
+    act: (cubit) async {
+      await cubit.cancel(_wash);
+      await cubit.cancel(_valet);
+    },
+    expect: () => [
+      MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        cancellingId: 'bkg-1',
+      ),
+      MyBookingsLoaded([_bookings[1]], unsentCancellations: 2),
+      MyBookingsLoaded(
+        [_bookings[1]],
+        unsentCancellations: 2,
+        cancellingId: 'bkg-2',
+      ),
+      const MyBookingsLoaded([], unsentCancellations: 3),
+    ],
+  );
+
+  blocTest<MyBookingsCubit, MyBookingsState>(
+    'keeps the count of unsent cancellations when another one fails',
+    setUp: () =>
+        when(() => cancelBooking(any()))
+            .thenThrow(const CancellationTooLateException()),
+    build: build,
+    seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 1),
+    act: (cubit) => cubit.cancel(_wash),
+    expect: () => [
+      MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        cancellingId: 'bkg-1',
+      ),
+      MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        cancelProblem: CancelProblem.tooLate,
+      ),
+    ],
+  );
+
+  blocTest<MyBookingsCubit, MyBookingsState>(
     'keeps the list and says so when it is too late to cancel',
     setUp: () =>
         when(() => cancelBooking(any()))
@@ -109,7 +186,8 @@ void main() {
     setUp: () {
       var calls = 0;
       when(() => cancelBooking(any())).thenAnswer((_) async {
-        if (calls++ == 0) throw const BookingException('offline');
+        if (calls++ == 0) throw const BookingException('store is full');
+        return CancelOutcome.confirmed;
       });
     },
     build: build,
@@ -127,13 +205,13 @@ void main() {
   );
 
   test('ignores a second cancellation while one is running', () async {
-    final response = Completer<void>();
+    final response = Completer<CancelOutcome>();
     when(() => cancelBooking(any())).thenAnswer((_) => response.future);
     final cubit = build()..emit(MyBookingsLoaded(_bookings));
 
     final first = cubit.cancel(_wash);
     await cubit.cancel(_valet);
-    response.complete();
+    response.complete(CancelOutcome.confirmed);
     await first;
 
     verify(() => cancelBooking(_wash)).called(1);
