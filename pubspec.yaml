@@ -16,6 +16,7 @@ dependencies:
   go_router: ^18.1.5
   intl: ^0.20.3
   material_ui: ^1.12.0
+  path_provider: ^2.1.7
   # Not on pub.dev yet, so it is pinned to the commit of version 0.3.2.
   write_outbox:
     git:
