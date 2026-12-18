@@ -32,7 +32,11 @@ final GetIt sl = GetIt.instance;
 /// Registers the object graph. Called once from `main` before `runApp`.
 ///
 /// Dependencies point inwards: presentation -> domain <- data.
-void configureDependencies(AppConfig config) {
+///
+/// [cancellationStore] is where unsent cancellations are kept. `main` passes
+/// a file store so they survive a restart; without one they live in memory,
+/// which is what tests want.
+void configureDependencies(AppConfig config, {OutboxStore? cancellationStore}) {
   sl
     ..registerSingleton<AppConfig>(config)
     // Data
@@ -43,9 +47,7 @@ void configureDependencies(AppConfig config) {
       () => CatalogueRepositoryImpl(sl()),
     )
     ..registerLazySingleton<BookingDataSource>(InMemoryBookingDataSource.new)
-    // Unsent cancellations live in memory for now, like the bookings of the
-    // sample backend. A store that survives a restart goes in here.
-    ..registerLazySingleton<OutboxStore>(InMemoryOutboxStore.new)
+    ..registerSingleton<OutboxStore>(cancellationStore ?? InMemoryOutboxStore())
     ..registerLazySingleton(() => CancellationOutbox(sl(), store: sl()))
     ..registerLazySingleton<BookingRepository>(
       () => BookingRepositoryImpl(sl(), sl()),
