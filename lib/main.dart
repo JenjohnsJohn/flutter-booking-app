@@ -4,10 +4,12 @@ import 'package:path_provider/path_provider.dart';
 import 'app/app.dart';
 import 'app/config/app_config.dart';
 import 'core/di/service_locator.dart';
+import 'features/booking/data/local/bookings_cache.dart';
 import 'features/booking/data/sync/cancellation_store.dart';
 
 Future<void> main() async {
-  // The directory of the outbox file comes from a plugin.
+  // The directories of the outbox file and of the bookings copy come from
+  // a plugin.
   WidgetsFlutterBinding.ensureInitialized();
 
   final config = AppConfig.fromEnvironment();
@@ -16,6 +18,7 @@ Future<void> main() async {
     cancellationStore: await openCancellationStore(
       getApplicationSupportDirectory,
     ),
+    bookingsCache: await openBookingsCache(getApplicationCacheDirectory),
   );
   runApp(BookingApp(config: config));
 }
