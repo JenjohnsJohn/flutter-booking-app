@@ -23,14 +23,19 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
 
   /// Sends cancellations that are waiting for a connection, then loads the
   /// upcoming bookings. Safe to call again after a failure.
+  ///
+  /// Without a connection the bookings are the ones kept on the device,
+  /// and [MyBookingsLoaded.savedAt] is set.
   Future<void> load() async {
     emit(const MyBookingsLoading());
     try {
       final unsent = await _sendUnsentCancellations();
+      final upcoming = await _getUpcomingBookings();
       emit(
         MyBookingsLoaded(
-          await _getUpcomingBookings(),
+          upcoming.bookings,
           unsentCancellations: unsent,
+          savedAt: upcoming.savedAt,
         ),
       );
     } on BookingException {
@@ -51,26 +56,33 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
 
     final bookings = current.bookings;
     final unsent = current.unsentCancellations;
+    final savedAt = current.savedAt;
     emit(
       MyBookingsLoaded(
         bookings,
         unsentCancellations: unsent,
+        savedAt: savedAt,
         cancellingId: booking.id,
       ),
     );
     try {
       final outcome = await _cancelBooking(booking);
       emit(
-        MyBookingsLoaded([
-          for (final upcoming in bookings)
-            if (upcoming.booking.id != booking.id) upcoming,
-        ], unsentCancellations: outcome == .confirmed ? unsent : unsent + 1),
+        MyBookingsLoaded(
+          [
+            for (final upcoming in bookings)
+              if (upcoming.booking.id != booking.id) upcoming,
+          ],
+          unsentCancellations: outcome == .confirmed ? unsent : unsent + 1,
+          savedAt: savedAt,
+        ),
       );
     } on CancellationTooLateException {
       emit(
         MyBookingsLoaded(
           bookings,
           unsentCancellations: unsent,
+          savedAt: savedAt,
           cancelProblem: .tooLate,
         ),
       );
@@ -79,6 +91,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         MyBookingsLoaded(
           bookings,
           unsentCancellations: unsent,
+          savedAt: savedAt,
           cancelProblem: .failed,
         ),
       );
