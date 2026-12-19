@@ -3,6 +3,7 @@ import 'package:write_outbox/write_outbox.dart';
 
 import '../../app/config/app_config.dart';
 import '../../features/booking/data/datasources/booking_data_source.dart';
+import '../../features/booking/data/local/bookings_cache.dart';
 import '../../features/booking/data/repositories/booking_repository_impl.dart';
 import '../../features/booking/data/sync/cancellation_outbox.dart';
 import '../../features/booking/domain/repositories/booking_repository.dart';
@@ -35,8 +36,13 @@ final GetIt sl = GetIt.instance;
 ///
 /// [cancellationStore] is where unsent cancellations are kept. `main` passes
 /// a file store so they survive a restart; without one they live in memory,
-/// which is what tests want.
-void configureDependencies(AppConfig config, {OutboxStore? cancellationStore}) {
+/// which is what tests want. The same goes for [bookingsCache], the copy of
+/// the bookings for the time without a connection.
+void configureDependencies(
+  AppConfig config, {
+  OutboxStore? cancellationStore,
+  BookingsCache? bookingsCache,
+}) {
   sl
     ..registerSingleton<AppConfig>(config)
     // Data
@@ -49,8 +55,9 @@ void configureDependencies(AppConfig config, {OutboxStore? cancellationStore}) {
     ..registerLazySingleton<BookingDataSource>(InMemoryBookingDataSource.new)
     ..registerSingleton<OutboxStore>(cancellationStore ?? InMemoryOutboxStore())
     ..registerLazySingleton(() => CancellationOutbox(sl(), store: sl()))
+    ..registerSingleton<BookingsCache>(bookingsCache ?? InMemoryBookingsCache())
     ..registerLazySingleton<BookingRepository>(
-      () => BookingRepositoryImpl(sl(), sl()),
+      () => BookingRepositoryImpl(sl(), sl(), sl()),
     )
     // Domain
     ..registerFactory(() => GetBookableServices(sl()))

@@ -32,9 +32,13 @@ class MyBookingsPage extends StatelessWidget {
           MyBookingsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          // With unsent cancellations the list is shown even when it is
-          // empty, because the note about them sits above it.
-          MyBookingsLoaded(:final bookings, unsentCancellations: 0)
+          // With unsent cancellations or a saved copy the list is shown even
+          // when it is empty, because the note about them sits above it.
+          MyBookingsLoaded(
+            :final bookings,
+            unsentCancellations: 0,
+            savedAt: null,
+          )
               when bookings.isEmpty =>
             _Message(
               text: l10n.bookingsEmpty,
@@ -74,6 +78,15 @@ class _BookingList extends StatelessWidget {
       padding: const .symmetric(vertical: 8),
       children: [
         if (problem != null) _Problem(text: problem),
+        if (state.savedAt case final savedAt?)
+          _Saved(
+            text: l10n.bookingsSaved(savedAt, savedAt),
+            retryLabel: l10n.actionRetry,
+            // Not while a cancellation runs: loading would drop its result.
+            onRetry: state.cancellingId == null
+                ? context.read<MyBookingsCubit>().load
+                : null,
+          ),
         if (state.unsentCancellations > 0)
           _Unsent(text: l10n.cancellationsUnsent(state.unsentCancellations)),
         for (final upcoming in state.bookings)
@@ -190,6 +203,56 @@ class _Problem extends StatelessWidget {
           borderRadius: .circular(8),
         ),
         child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
+      ),
+    );
+  }
+}
+
+/// Says above the list that it is the copy kept on the device, from when,
+/// and offers to ask the backend again. Information, not an error: the
+/// bookings are there.
+class _Saved extends StatelessWidget {
+  const _Saved({
+    required this.text,
+    required this.retryLabel,
+    required this.onRetry,
+  });
+
+  final String text;
+  final String retryLabel;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const .fromLTRB(16, 8, 16, 8),
+        padding: const .fromLTRB(12, 12, 12, 4),
+        decoration: BoxDecoration(
+          color: colors.secondaryContainer,
+          borderRadius: .circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: .end,
+          children: [
+            Row(
+              crossAxisAlignment: .start,
+              children: [
+                Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(color: colors.onSecondaryContainer),
+                  ),
+                ),
+              ],
+            ),
+            TextButton(onPressed: onRetry, child: Text(retryLabel)),
+          ],
+        ),
       ),
     );
   }

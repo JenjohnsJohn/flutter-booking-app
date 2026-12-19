@@ -1,4 +1,5 @@
 import 'package:booking_app/features/booking/data/datasources/booking_data_source.dart';
+import 'package:booking_app/features/booking/data/local/bookings_cache.dart';
 import 'package:booking_app/features/booking/data/repositories/booking_repository_impl.dart';
 import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
@@ -25,6 +26,7 @@ class _BrokenStore implements OutboxStore {
 BookingRepositoryImpl _repositoryOn(
   BookingDataSource dataSource, {
   OutboxStore? store,
+  BookingsCache? cache,
   DateTime Function() now = DateTime.now,
 }) => BookingRepositoryImpl(
   dataSource,
@@ -33,6 +35,8 @@ BookingRepositoryImpl _repositoryOn(
     store: store ?? InMemoryOutboxStore(),
     now: now,
   ),
+  cache ?? InMemoryBookingsCache(),
+  now: now,
 );
 
 final _from = DateTime(2026, 12, 8, 9, 15);
@@ -189,7 +193,7 @@ void main() {
         ],
       );
 
-      final booking = (await repository.getBookings()).single;
+      final booking = (await repository.getBookings()).bookings.single;
 
       expect(booking.id, 'bkg-7');
       expect(booking.serviceId, 'svc-1');
@@ -239,7 +243,8 @@ void main() {
     });
 
     Future<List<String>> listedIds() async => [
-      for (final booking in await repository.getBookings()) booking.id,
+      for (final booking in (await repository.getBookings()).bookings)
+        booking.id,
     ];
 
     test('is confirmed when the data source took it', () async {
@@ -425,6 +430,161 @@ void main() {
     });
   });
 
+  group('without a connection', () {
+    final loadedAt = DateTime(2026, 12, 7, 18, 5);
+
+    Map<String, Object?> payload(String id, {String start = '10:00'}) => {
+      'id': id,
+      'service_id': 'svc-1',
+      'start': '2026-12-08T$start:00Z',
+    };
+
+    late InMemoryBookingsCache cache;
+    late DateTime now;
+
+    void givenOnline(List<Map<String, Object?>> bookings) =>
+        when(dataSource.fetchBookings).thenAnswer((_) async => bookings);
+
+    void givenOffline() =>
+        when(dataSource.fetchBookings).thenThrow(Exception('offline'));
+
+    Future<List<String>> listedIds() async => [
+      for (final booking in (await repository.getBookings()).bookings)
+        booking.id,
+    ];
+
+    setUp(() {
+      cache = InMemoryBookingsCache();
+      now = loadedAt;
+      repository = _repositoryOn(dataSource, cache: cache, now: () => now);
+      givenOnline([payload('bkg-7'), payload('bkg-8')]);
+    });
+
+    test('bookings from the backend are not marked as a copy', () async {
+      expect((await repository.getBookings()).savedAt, isNull);
+    });
+
+    test('returns the bookings of the last load and says from when', () async {
+      final loaded = await repository.getBookings();
+      givenOffline();
+      now = loadedAt.add(const Duration(hours: 3));
+
+      final snapshot = await repository.getBookings();
+
+      expect(snapshot.bookings, loaded.bookings);
+      expect(snapshot.savedAt, loadedAt);
+      expect(snapshot.savedAt?.isUtc, isFalse);
+    });
+
+    test('also after a restart', () async {
+      await repository.getBookings();
+      givenOffline();
+
+      // The cache is what a restart leaves behind.
+      final restarted = _repositoryOn(dataSource, cache: cache);
+
+      expect((await restarted.getBookings()).savedAt, loadedAt);
+    });
+
+    test('fails as before when the bookings were never loaded', () {
+      givenOffline();
+
+      expect(repository.getBookings(), throwsA(isA<BookingException>()));
+    });
+
+    test('an answer that cannot be read does not replace the copy', () async {
+      await repository.getBookings();
+      givenOnline([
+        {'id': 'bkg-9'},
+      ]);
+      await expectLater(
+        repository.getBookings(),
+        throwsA(isA<BookingException>()),
+      );
+      givenOffline();
+
+      expect(await listedIds(), ['bkg-7', 'bkg-8']);
+    });
+
+    test('a newer answer replaces the copy', () async {
+      await repository.getBookings();
+      givenOnline([payload('bkg-8')]);
+      now = loadedAt.add(const Duration(hours: 1));
+      await repository.getBookings();
+      givenOffline();
+
+      final snapshot = await repository.getBookings();
+
+      expect(snapshot.bookings.single.id, 'bkg-8');
+      expect(snapshot.savedAt, now);
+    });
+
+    test('a booking cancelled without a connection is not in the copy, '
+        'while it waits and after it was sent', () async {
+      await repository.getBookings();
+      givenOffline();
+      var online = false;
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+        if (!online) throw Exception('offline');
+      });
+
+      await repository.cancel('bkg-7');
+      expect(await listedIds(), ['bkg-8']);
+
+      // The cancellation gets through, the list still does not.
+      online = true;
+      now = now.add(const Duration(minutes: 1));
+      expect(await repository.sendUnsentCancellations(), 0);
+      expect(await listedIds(), ['bkg-8']);
+    });
+
+    test('a booking made since the last load is in the copy', () async {
+      await repository.getBookings();
+      final start = DateTime.utc(2026, 12, 8, 12);
+      when(() => dataSource.createBooking('svc-1', start))
+          .thenAnswer((_) async => payload('bkg-9', start: '12:00'));
+
+      await repository.book('svc-1', start);
+      givenOffline();
+
+      final snapshot = await repository.getBookings();
+      expect(await listedIds(), ['bkg-7', 'bkg-8', 'bkg-9']);
+      // Still the moment of the last full load.
+      expect(snapshot.savedAt, loadedAt);
+    });
+
+    test('a booking moved since the last load has its new time', () async {
+      await repository.getBookings();
+      final start = DateTime.utc(2026, 12, 8, 15);
+      when(() => dataSource.rescheduleBooking('bkg-7', start))
+          .thenAnswer((_) async => payload('bkg-7', start: '15:00'));
+
+      await repository.reschedule('bkg-7', start);
+      givenOffline();
+
+      final bookings = (await repository.getBookings()).bookings;
+      expect(bookings, hasLength(2));
+      expect(
+        bookings
+            .singleWhere((booking) => booking.id == 'bkg-7')
+            .start
+            .isAtSameMomentAs(start),
+        isTrue,
+      );
+    });
+
+    test('booking works when the bookings were never loaded', () async {
+      final start = DateTime.utc(2026, 12, 8, 12);
+      when(() => dataSource.createBooking('svc-1', start))
+          .thenAnswer((_) async => payload('bkg-9', start: '12:00'));
+
+      await repository.book('svc-1', start);
+
+      // One booking is not the list: there is still no copy to show.
+      expect(await cache.read(), isNull);
+    });
+  });
+
   group('the sample data source', () {
     late BookingRepositoryImpl sample;
 
@@ -484,12 +644,12 @@ void main() {
     test('lists the bookings that were made', () async {
       final slots = await sample.getSlots('svc-1', from: _from, to: _to);
       final free = slots.where((slot) => !slot.isTaken).toList();
-      expect(await sample.getBookings(), isEmpty);
+      expect((await sample.getBookings()).bookings, isEmpty);
 
       final first = await sample.book('svc-1', free[0].start);
       final second = await sample.book('svc-2', free[1].start);
 
-      expect(await sample.getBookings(), [first, second]);
+      expect((await sample.getBookings()).bookings, [first, second]);
     });
 
     test('frees the time of a cancelled booking', () async {
@@ -499,7 +659,7 @@ void main() {
 
       await sample.cancel(booking.id);
 
-      expect(await sample.getBookings(), isEmpty);
+      expect((await sample.getBookings()).bookings, isEmpty);
       final after = await sample.getSlots('svc-1', from: _from, to: _to);
       expect(
         after.singleWhere((slot) => slot.start == free.start).isTaken,
@@ -533,7 +693,7 @@ void main() {
         moved,
         Booking(id: booking.id, serviceId: 'svc-1', start: free[1].start),
       );
-      expect(await sample.getBookings(), [moved]);
+      expect((await sample.getBookings()).bookings, [moved]);
       final after = await sample.getSlots('svc-1', from: _from, to: _to);
       bool isTaken(DateTime start) =>
           after.singleWhere((slot) => slot.start == start).isTaken;
@@ -556,7 +716,7 @@ void main() {
         throwsA(isA<SlotUnavailableException>()),
       );
 
-      expect((await sample.getBookings()).first, booking);
+      expect((await sample.getBookings()).bookings.first, booking);
     });
 
     test('moving a booking to its own time changes nothing', () async {

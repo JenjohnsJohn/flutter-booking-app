@@ -28,7 +28,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Auth, server-side search and paging | planned |
 | Cancelling without a connection: kept in an outbox, sent later | done |
 | Unsent cancellations survive a restart (outbox in a file) | done |
-| Offline-first storage (bookings readable offline) | planned |
+| My bookings without a connection: the list of the last load, marked as such | done |
+| Catalogue and free times without a connection | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
 | Accessibility pass | planned |
 
@@ -86,11 +87,14 @@ lib/
       data/            DTO, data source, repository implementation
       presentation/    cubits and pages for the catalogue and service details
     booking/
-      domain/          TimeSlot, Booking and UpcomingBooking entities, repository
+      domain/          TimeSlot, Booking, BookingsSnapshot and UpcomingBooking
+                       entities, repository
                        contract, GetAvailableSlots, BookSlot,
                        GetUpcomingBookings, CancelBooking, RescheduleBooking,
                        SendUnsentCancellations
       data/            data source, repository implementation
+        local/         the copy of the bookings for the time without a
+                       connection
         sync/          the outbox for cancellations made without a connection
                        and the file it is kept in
       presentation/    cubits and pages for the free times, the confirmation,
@@ -279,6 +283,28 @@ language, add `app_<code>.arb`.
   the service locator; tests leave it out and get a store in memory. A file
   is enough for a handful of entries, and it keeps a database out of the
   app until bookings themselves are stored on the device.
+- **"My bookings" opens without a connection.** Every answer to "which
+  bookings?" is kept on the device, and when the backend cannot be reached
+  the repository returns that copy with the time of the load. A missing
+  connection is a failure only if the bookings were never loaded. The
+  screen says "No connection. These are your bookings as of ..." in the
+  same neutral colour as the note about unsent cancellations, with a retry
+  button; it never shows old data as if it were current.
+- **The copy does not contradict what the customer just did.** A booking
+  made or moved on this device is written through to the copy, and a
+  cancelled one is taken out the moment it is cancelled, sent or not. The
+  time shown stays that of the last full load.
+- **Still no database, and a different directory.** The plan said a
+  database would come with this step. The copy turned out to be one small
+  list that is only read and replaced as a whole, so it is one JSON file
+  behind a two-method interface (`BookingsCache`); a database earns its
+  place when the catalogue and the free times are stored and have to be
+  queried. The file lives in the cache directory, not next to the outbox:
+  the backend can send the bookings again, so the system may clear them
+  when storage runs short, while a cancellation the customer was promised
+  must stay. A copy that cannot be read counts as no copy, and a failed
+  write is ignored - the copy must never be the reason a screen fails.
+  A backend answer that cannot be understood does not replace a good copy.
 - **A damaged outbox file must not lock the customer out.** A file that
   cannot be read is moved aside and a new one is started. The cancellations
   in it are lost, so their bookings are listed again and can be cancelled

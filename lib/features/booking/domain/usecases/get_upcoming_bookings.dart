@@ -9,6 +9,9 @@ import '../repositories/booking_repository.dart';
 /// that can no longer be booked may still have bookings. They are an extra,
 /// so when the catalogue cannot be loaded the bookings are returned without
 /// names instead of not at all.
+///
+/// Without a connection the result is the copy kept on the device; see
+/// [UpcomingBookings.savedAt].
 class GetUpcomingBookings {
   const GetUpcomingBookings(
     this._bookings,
@@ -23,19 +26,20 @@ class GetUpcomingBookings {
   final DateTime Function() _now;
 
   /// Throws a [BookingException] when the bookings cannot be loaded.
-  Future<List<UpcomingBooking>> call() async {
-    final (bookings, names) = await (_bookings.getBookings(), _names()).wait;
+  Future<UpcomingBookings> call() async {
+    final (snapshot, names) = await (_bookings.getBookings(), _names()).wait;
     final now = _now();
 
     final upcoming = [
-      for (final booking in bookings)
+      for (final booking in snapshot.bookings)
         if (booking.start.isAfter(now))
           UpcomingBooking(
             booking: booking,
             serviceName: names[booking.serviceId],
           ),
     ];
-    return upcoming..sort((a, b) => a.booking.start.compareTo(b.booking.start));
+    upcoming.sort((a, b) => a.booking.start.compareTo(b.booking.start));
+    return UpcomingBookings(upcoming, savedAt: snapshot.savedAt);
   }
 
   Future<Map<String, String>> _names() async {

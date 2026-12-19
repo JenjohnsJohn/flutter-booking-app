@@ -50,7 +50,8 @@ void main() {
     getUpcomingBookings = _MockGetUpcomingBookings();
     cancelBooking = _MockCancelBooking();
     sendUnsentCancellations = _MockSendUnsentCancellations();
-    when(() => getUpcomingBookings()).thenAnswer((_) async => _bookings);
+    when(() => getUpcomingBookings())
+        .thenAnswer((_) async => UpcomingBookings(_bookings));
     when(() => cancelBooking(any()))
         .thenAnswer((_) async => CancelOutcome.confirmed);
     when(() => sendUnsentCancellations()).thenAnswer((_) async => 0);
@@ -66,6 +67,47 @@ void main() {
     act: (cubit) => cubit.load(),
     expect: () => [const MyBookingsLoading(), MyBookingsLoaded(_bookings)],
   );
+
+  group('without a connection', () {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    setUp(() {
+      when(
+        () => getUpcomingBookings(),
+      ).thenAnswer((_) async => UpcomingBookings(_bookings, savedAt: savedAt));
+    });
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'emits the bookings kept on the device and from when they are',
+      build: build,
+      act: (cubit) => cubit.load(),
+      expect: () => [
+        const MyBookingsLoading(),
+        MyBookingsLoaded(_bookings, savedAt: savedAt),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'still says so after a cancellation',
+      setUp: () =>
+          when(() => cancelBooking(any()))
+              .thenAnswer((_) async => CancelOutcome.waitingForConnection),
+      build: build,
+      act: (cubit) async {
+        await cubit.load();
+        await cubit.cancel(_wash);
+      },
+      skip: 2,
+      expect: () => [
+        MyBookingsLoaded(_bookings, savedAt: savedAt, cancellingId: 'bkg-1'),
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 1,
+          savedAt: savedAt,
+        ),
+      ],
+    );
+  });
 
   blocTest<MyBookingsCubit, MyBookingsState>(
     'sends unsent cancellations before it loads, and says how many are left',
@@ -89,7 +131,7 @@ void main() {
       var calls = 0;
       when(() => getUpcomingBookings()).thenAnswer((_) async {
         if (calls++ == 0) throw const BookingException('offline');
-        return _bookings;
+        return UpcomingBookings(_bookings);
       });
     },
     build: build,

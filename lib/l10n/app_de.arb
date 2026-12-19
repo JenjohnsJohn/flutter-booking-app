@@ -28,6 +28,7 @@
   "bookingsTitle": "Meine Buchungen",
   "bookingsEmpty": "Es stehen keine Buchungen an.",
   "bookingsLoadFailed": "Die Buchungen konnten nicht geladen werden.",
+  "bookingsSaved": "Keine Verbindung. Stand der Buchungen: {day}, {time} Uhr.",
   "bookingServiceUnknown": "Gebuchte Leistung",
   "bookingWhen": "{day}, {time} Uhr",
   "actionCancel": "Stornieren",

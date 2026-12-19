@@ -1,14 +1,29 @@
 import '../../domain/entities/booking.dart';
+import '../../domain/entities/bookings_snapshot.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/repositories/booking_repository.dart';
 import '../datasources/booking_data_source.dart';
+import '../local/bookings_cache.dart';
 import '../sync/cancellation_outbox.dart';
 
 class BookingRepositoryImpl implements BookingRepository {
-  const BookingRepositoryImpl(this._dataSource, this._cancellations);
+  const BookingRepositoryImpl(
+    this._dataSource,
+    this._cancellations,
+    this._cache, {
+    this._now = DateTime.now,
+  });
 
   final BookingDataSource _dataSource;
   final CancellationOutbox _cancellations;
+
+  /// The backend's last answer to "which bookings?", for the time without
+  /// a connection. Bookings made, moved or cancelled on this device are
+  /// written through to it.
+  final BookingsCache _cache;
+
+  /// The clock. A parameter so tests can fix the current time.
+  final DateTime Function() _now;
 
   @override
   Future<List<TimeSlot>> getSlots(
@@ -33,9 +48,10 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<Booking> book(String serviceId, DateTime start) async {
     try {
-      return _bookingFromJson(
-        await _dataSource.createBooking(serviceId, start),
-      );
+      final json = await _dataSource.createBooking(serviceId, start);
+      final booking = _bookingFromJson(json);
+      await _updateCopy((bookings) => bookings.add(json));
+      return booking;
     } on SlotConflict {
       throw const SlotUnavailableException();
     } on FormatException catch (error) {
@@ -46,18 +62,23 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getBookings() async {
+  Future<BookingsSnapshot> getBookings() async {
     try {
-      final payload = await _dataSource.fetchBookings();
-      // Read after the request: a cancellation made while it was running
-      // must not bring its booking back into the list.
-      final cancelled = await _cancellations.pendingBookingIds();
-      return [
-        for (final json in payload)
-          if (_bookingFromJson(json) case final booking
-              when !cancelled.contains(booking.id))
-            booking,
-      ];
+      final List<Map<String, Object?>> payload;
+      try {
+        payload = await _dataSource.fetchBookings();
+      } on Exception {
+        // Not reachable. The copy on the device is the next best answer;
+        // without one this is the failure it always was.
+        final copy = await _cache.read();
+        if (copy == null) rethrow;
+        return await _snapshot(copy.bookings, savedAt: copy.savedAt.toLocal());
+      }
+      final snapshot = await _snapshot(payload);
+      // Kept only after it could be read, so a bad answer never replaces a
+      // good copy.
+      await _cache.write((savedAt: _now(), bookings: payload));
+      return snapshot;
     } on FormatException catch (error) {
       throw BookingException('Malformed bookings response', cause: error);
     } on Exception catch (error) {
@@ -65,12 +86,46 @@ class BookingRepositoryImpl implements BookingRepository {
     }
   }
 
+  Future<BookingsSnapshot> _snapshot(
+    List<Map<String, Object?>> payload, {
+    DateTime? savedAt,
+  }) async {
+    // Read after the request: a cancellation made while it was running
+    // must not bring its booking back into the list.
+    final cancelled = await _cancellations.pendingBookingIds();
+    return BookingsSnapshot([
+      for (final json in payload)
+        if (_bookingFromJson(json) case final booking
+            when !cancelled.contains(booking.id))
+          booking,
+    ], savedAt: savedAt);
+  }
+
+  /// Applies a change made on this device to the copy of the bookings, so
+  /// the copy does not contradict what the customer has just done. Its
+  /// `savedAt` stays: that is still when the backend was last asked for
+  /// the whole list.
+  Future<void> _updateCopy(
+    void Function(List<Map<String, Object?>> bookings) change,
+  ) async {
+    final copy = await _cache.read();
+    if (copy == null) return;
+    final bookings = [...copy.bookings];
+    change(bookings);
+    await _cache.write((savedAt: copy.savedAt, bookings: bookings));
+  }
+
+  static void _removeById(List<Map<String, Object?>> bookings, String id) =>
+      bookings.removeWhere((json) => json['id'] == id);
+
   @override
   Future<CancelOutcome> cancel(String bookingId) async {
     try {
       // Kept first and sent second, so the cancellation survives whatever
       // happens to the request.
       await _cancellations.add(bookingId);
+      // For the customer it is cancelled from here on, sent or not.
+      await _updateCopy((bookings) => _removeById(bookings, bookingId));
       await _cancellations.flush();
       final waiting = await _cancellations.pendingBookingIds();
       return waiting.contains(bookingId) ? .waitingForConnection : .confirmed;
@@ -94,9 +149,13 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<Booking> reschedule(String bookingId, DateTime start) async {
     try {
-      return _bookingFromJson(
-        await _dataSource.rescheduleBooking(bookingId, start),
-      );
+      final json = await _dataSource.rescheduleBooking(bookingId, start);
+      final booking = _bookingFromJson(json);
+      await _updateCopy((bookings) {
+        _removeById(bookings, bookingId);
+        bookings.add(json);
+      });
+      return booking;
     } on SlotConflict {
       throw const SlotUnavailableException();
     } on BookingMissing {
