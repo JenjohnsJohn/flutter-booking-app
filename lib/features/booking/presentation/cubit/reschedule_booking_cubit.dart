@@ -27,7 +27,7 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
   Future<void> load(String bookingId) async {
     emit(const RescheduleBookingLoading());
     try {
-      final upcoming = (await _getUpcomingBookings())
+      final upcoming = (await _getUpcomingBookings()).bookings
           .where((upcoming) => upcoming.booking.id == bookingId)
           .firstOrNull;
       if (upcoming == null) {
