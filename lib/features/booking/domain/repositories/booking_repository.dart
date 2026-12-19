@@ -1,4 +1,5 @@
 import '../entities/booking.dart';
+import '../entities/bookings_snapshot.dart';
 import '../entities/time_slot.dart';
 
 /// Thrown when the schedule cannot be loaded or understood, or a booking
@@ -70,12 +71,16 @@ abstract interface class BookingRepository {
   /// [BookingException] on any other failure.
   Future<Booking> book(String serviceId, DateTime start);
 
-  /// Returns every booking of the customer, past ones included, in no
-  /// particular order. A booking whose cancellation is still waiting to be
-  /// sent is left out: the customer has cancelled it.
+  /// Returns every booking of the customer. A booking whose cancellation
+  /// is still waiting to be sent is left out: the customer has cancelled
+  /// it.
   ///
-  /// Throws a [BookingException] on failure.
-  Future<List<Booking>> getBookings();
+  /// A missing connection is not a failure once the bookings have been
+  /// loaded before: the result is then the copy kept on the device, and
+  /// its [BookingsSnapshot.savedAt] says from when.
+  ///
+  /// Throws a [BookingException] when there is nothing to return.
+  Future<BookingsSnapshot> getBookings();
 
   /// Cancels the booking with [bookingId]. Cancelling a booking that is
   /// already gone succeeds.
