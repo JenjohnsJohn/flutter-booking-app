@@ -1,4 +1,5 @@
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
+import 'package:booking_app/features/booking/domain/entities/bookings_snapshot.dart';
 import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_upcoming_bookings.dart';
@@ -49,8 +50,9 @@ void main() {
     );
   });
 
-  void givenBookings(List<Booking> list) {
-    when(bookings.getBookings).thenAnswer((_) async => list);
+  void givenBookings(List<Booking> list, {DateTime? savedAt}) {
+    when(bookings.getBookings)
+        .thenAnswer((_) async => BookingsSnapshot(list, savedAt: savedAt));
   }
 
   test('returns bookings soonest first', () async {
@@ -60,7 +62,7 @@ void main() {
 
     final upcoming = await getUpcomingBookings();
 
-    expect(upcoming.map((u) => u.booking), [wednesday, thursday]);
+    expect(upcoming.bookings.map((u) => u.booking), [wednesday, thursday]);
   });
 
   test('leaves out bookings that have started', () async {
@@ -73,7 +75,7 @@ void main() {
 
     final upcoming = await getUpcomingBookings();
 
-    expect(upcoming.map((u) => u.booking), [later]);
+    expect(upcoming.bookings.map((u) => u.booking), [later]);
   });
 
   test('adds the service name, also for a retired service', () async {
@@ -85,7 +87,7 @@ void main() {
     );
     givenBookings([wash, wax]);
 
-    expect(await getUpcomingBookings(), [
+    expect((await getUpcomingBookings()).bookings, [
       UpcomingBooking(booking: wash, serviceName: 'Wash'),
       UpcomingBooking(booking: wax, serviceName: 'Hand wax'),
     ]);
@@ -101,7 +103,9 @@ void main() {
       );
       givenBookings([booking]);
 
-      expect(await getUpcomingBookings(), [UpcomingBooking(booking: booking)]);
+      expect((await getUpcomingBookings()).bookings, [
+        UpcomingBooking(booking: booking),
+      ]);
     },
   );
 
@@ -110,7 +114,24 @@ void main() {
     givenBookings([booking]);
     when(catalogue.getServices).thenThrow(const CatalogueException('offline'));
 
-    expect(await getUpcomingBookings(), [UpcomingBooking(booking: booking)]);
+    expect((await getUpcomingBookings()).bookings, [
+      UpcomingBooking(booking: booking),
+    ]);
+  });
+
+  test('says nothing about a copy when the bookings are current', () async {
+    givenBookings([_booking('bkg-1', DateTime(2026, 12, 9, 9))]);
+
+    expect((await getUpcomingBookings()).savedAt, isNull);
+  });
+
+  test('says from when the bookings are when they are a copy', () async {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+    givenBookings([
+      _booking('bkg-1', DateTime(2026, 12, 9, 9)),
+    ], savedAt: savedAt);
+
+    expect((await getUpcomingBookings()).savedAt, savedAt);
   });
 
   test('passes a failure to load the bookings on', () {
