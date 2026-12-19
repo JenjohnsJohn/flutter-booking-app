@@ -68,7 +68,7 @@ void main() {
     getAvailableSlots = _MockGetAvailableSlots();
     rescheduleBooking = _MockRescheduleBooking();
     when(() => getUpcomingBookings())
-        .thenAnswer((_) async => [_other, _upcoming]);
+        .thenAnswer((_) async => UpcomingBookings([_other, _upcoming]));
     when(() => getAvailableSlots('svc-1')).thenAnswer((_) async => _slots);
     when(() => rescheduleBooking(any(), any())).thenAnswer((_) async => _moved);
   });
@@ -102,7 +102,7 @@ void main() {
         var calls = 0;
         when(() => getUpcomingBookings()).thenAnswer((_) async {
           if (calls++ == 0) throw const BookingException('offline');
-          return [_upcoming];
+          return UpcomingBookings([_upcoming]);
         });
       },
       build: build,
