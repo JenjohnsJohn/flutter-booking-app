@@ -316,4 +316,67 @@ void main() {
     expect(find.text('Buchung behalten'), findsOneWidget);
     expect(find.text('Buchung stornieren'), findsOneWidget);
   });
+
+  group('without a connection', () {
+    // A Monday evening.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    testWidgets('says from when the bookings are', (tester) async {
+      await pumpPage(tester, MyBookingsLoaded(_bookings, savedAt: savedAt));
+
+      expect(
+        find.text(
+          'No connection. These are your bookings as of Mon, Dec 7, 6:05\u202fPM.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Wash'), findsOneWidget);
+    });
+
+    testWidgets('says so in German', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(_bookings, savedAt: savedAt),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          'Keine Verbindung. Stand der Buchungen: Mo., 7. Dez., 18:05 Uhr.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('loads again on "Try again"', (tester) async {
+      when(() => cubit.load()).thenAnswer((_) async {});
+      await pumpPage(tester, MyBookingsLoaded(_bookings, savedAt: savedAt));
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verify(() => cubit.load()).called(1);
+    });
+
+    testWidgets('does not load again while a booking is being cancelled', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(_bookings, savedAt: savedAt, cancellingId: 'bkg-1'),
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verifyNever(() => cubit.load());
+    });
+
+    testWidgets('does not claim there are no bookings when the copy is empty', (
+      tester,
+    ) async {
+      await pumpPage(tester, MyBookingsLoaded(const [], savedAt: savedAt));
+
+      expect(find.textContaining('No connection.'), findsOneWidget);
+      expect(find.text('Browse services'), findsNothing);
+    });
+  });
 }
