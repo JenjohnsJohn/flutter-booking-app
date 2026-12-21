@@ -263,11 +263,12 @@ language, add `app_<code>.arb`.
   and the backend accepts it twice, so it is safe to keep on the device and
   send later. It goes into an outbox
   ([`write_outbox`](https://github.com/JenjohnsJohn/write_outbox), a small
-  package written for this app) before the request is tried; when the
-  request fails, the booking still leaves the list and a note says that the
-  cancellation will be sent. A new or moved booking can be refused because
-  the time was taken meanwhile, and telling the customer "booked" before
-  the backend agreed would be a promise the app cannot keep.
+  package written for this app and published on
+  [pub.dev](https://pub.dev/packages/write_outbox)) before the request is
+  tried; when the request fails, the booking still leaves the list and a
+  note says that the cancellation will be sent. A new or moved booking can
+  be refused because the time was taken meanwhile, and telling the customer
+  "booked" before the backend agreed would be a promise the app cannot keep.
 - **The backend stays the source of truth for the list.** "My bookings"
   first sends what is waiting, then loads, then leaves out the bookings
   whose cancellation is still waiting. Nothing is merged or guessed on the
