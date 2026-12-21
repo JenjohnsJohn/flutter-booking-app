@@ -5,6 +5,7 @@ import '../../../../l10n/l10n.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/usecases/get_available_slots.dart';
 import '../cubit/available_slots_cubit.dart';
+import '../widgets/saved_slots_note.dart';
 import '../widgets/slot_list.dart';
 
 /// Shows the free times of one service, grouped by day.
@@ -30,12 +31,23 @@ class AvailableSlotsPage extends StatelessWidget {
           AvailableSlotsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          AvailableSlotsLoaded(:final slots) when slots.isEmpty => _Message(
-            text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
-          ),
-          AvailableSlotsLoaded(:final slots) => SlotList(
-            slots: slots,
-            onSlotSelected: onSlotSelected,
+          AvailableSlotsLoaded(:final slots, :final savedAt) => Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              if (savedAt != null)
+                SavedSlotsNote(
+                  savedAt: savedAt,
+                  onRetry: () =>
+                      context.read<AvailableSlotsCubit>().load(serviceId),
+                ),
+              Expanded(
+                child: slots.isEmpty
+                    ? _Message(
+                        text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
+                      )
+                    : SlotList(slots: slots, onSlotSelected: onSlotSelected),
+              ),
+            ],
           ),
           AvailableSlotsFailure() => _Message(
             text: l10n.slotsLoadFailed,
