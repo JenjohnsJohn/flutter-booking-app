@@ -181,7 +181,7 @@ void main() {
     // The last free time is days ahead, so the booking can still be moved
     // whatever the time of day the test runs at.
     final booked = await tester.runAsync(
-      () => sl<BookSlot>()('svc-interior', free!.last.start),
+      () => sl<BookSlot>()('svc-interior', free!.slots.last.start),
     );
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
     String when(DateTime start) => l10n.bookingWhen(start, start);
