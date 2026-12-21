@@ -118,6 +118,20 @@
   "@slotsLoadFailed": {
     "description": "Shown when loading the free appointment times failed."
   },
+  "slotsSaved": "No connection. These times were free on {day}, {time}; some may be taken by now.",
+  "@slotsSaved": {
+    "description": "Shown above the list of free times when the server could not be reached and the list is the copy kept on the device. Day and time say when the times were last loaded from the server; a retry button follows.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "MMMEd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
   "slotDay": "{day}",
   "@slotDay": {
     "description": "Heading above the free times of one day: weekday and full date.",
