@@ -16,6 +16,20 @@
   "@catalogueLoadFailed": {
     "description": "Shown when loading the list of services failed."
   },
+  "catalogueSaved": "No connection. These are the services as of {day}, {time}.",
+  "@catalogueSaved": {
+    "description": "Shown above the list of services when the server could not be reached and the list is the copy kept on the device. Day and time say when the list was last loaded from the server; a retry button follows.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "MMMEd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
   "catalogueSearchHint": "Search services",
   "@catalogueSearchHint": {
     "description": "Hint inside the empty search field above the list of services."
@@ -45,6 +59,20 @@
   "serviceLoadFailed": "The service could not be loaded.",
   "@serviceLoadFailed": {
     "description": "Shown when loading a single service failed."
+  },
+  "serviceSaved": "No connection. Price and duration are as of {day}, {time}.",
+  "@serviceSaved": {
+    "description": "Shown above the details of one service when the server could not be reached and the details are the copy kept on the device. Day and time say when the services were last loaded from the server; a retry button follows.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "MMMEd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
   },
   "serviceDuration": "{minutes} min",
   "@serviceDuration": {
