@@ -118,6 +118,99 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
+  testWidgets('says nothing about a copy when the services are current', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      const CatalogueLoaded([
+        Service(
+          id: 'svc-1',
+          name: 'Wash',
+          duration: Duration(minutes: 30),
+          priceCents: 1950,
+        ),
+      ]),
+    );
+
+    expect(find.byIcon(Icons.cloud_off), findsNothing);
+  });
+
+  group('without a connection', () {
+    const wash = Service(
+      id: 'svc-1',
+      name: 'Wash',
+      duration: Duration(minutes: 30),
+      priceCents: 1950,
+    );
+    // A Monday evening.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    testWidgets('says from when the services are', (tester) async {
+      await pumpPage(tester, CatalogueLoaded(const [wash], savedAt: savedAt));
+
+      expect(
+        find.text(
+          'No connection. These are the services as of Mon, Dec 7, 6:05\u202fPM.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Wash'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('says so in German', (tester) async {
+      await pumpPage(
+        tester,
+        CatalogueLoaded(const [wash], savedAt: savedAt),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          'Keine Verbindung. Stand der Leistungen: Mo., 7. Dez., 18:05 Uhr.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('loads again on "Try again"', (tester) async {
+      when(() => cubit.load()).thenAnswer((_) async {});
+      await pumpPage(tester, CatalogueLoaded(const [wash], savedAt: savedAt));
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verify(() => cubit.load()).called(1);
+    });
+
+    testWidgets('keeps the note while nothing matches the search', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        CatalogueLoaded(
+          const [wash],
+          query: 'polish',
+          matches: const [],
+          savedAt: savedAt,
+        ),
+      );
+
+      expect(find.textContaining('No connection.'), findsOneWidget);
+      expect(find.text('No services match “polish”.'), findsOneWidget);
+    });
+
+    testWidgets('does not claim there are no services when the copy is empty', (
+      tester,
+    ) async {
+      await pumpPage(tester, CatalogueLoaded(const [], savedAt: savedAt));
+
+      expect(find.textContaining('No connection.'), findsOneWidget);
+      expect(find.text('No services are available right now.'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    });
+  });
+
   group('search', () {
     const wash = Service(
       id: 'svc-1',
