@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:booking_app/features/booking/domain/entities/slots_snapshot.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_available_slots.dart';
@@ -25,10 +26,24 @@ void main() {
   blocTest<AvailableSlotsCubit, AvailableSlotsState>(
     'emits the free slots of the service',
     setUp: () =>
-        when(() => getAvailableSlots('svc-1')).thenAnswer((_) async => _slots),
+        when(() => getAvailableSlots('svc-1'))
+            .thenAnswer((_) async => SlotsSnapshot(_slots)),
     build: () => AvailableSlotsCubit(getAvailableSlots),
     act: (cubit) => cubit.load('svc-1'),
     expect: () => [const AvailableSlotsLoading(), AvailableSlotsLoaded(_slots)],
+  );
+
+  blocTest<AvailableSlotsCubit, AvailableSlotsState>(
+    'passes on from when the times are when there was no connection',
+    setUp: () => when(() => getAvailableSlots('svc-1')).thenAnswer(
+      (_) async => SlotsSnapshot(_slots, savedAt: DateTime(2026, 12, 7, 18, 5)),
+    ),
+    build: () => AvailableSlotsCubit(getAvailableSlots),
+    act: (cubit) => cubit.load('svc-1'),
+    expect: () => [
+      const AvailableSlotsLoading(),
+      AvailableSlotsLoaded(_slots, savedAt: DateTime(2026, 12, 7, 18, 5)),
+    ],
   );
 
   blocTest<AvailableSlotsCubit, AvailableSlotsState>(
@@ -47,7 +62,7 @@ void main() {
       var calls = 0;
       when(() => getAvailableSlots('svc-1')).thenAnswer((_) async {
         if (calls++ == 0) throw const BookingException('boom');
-        return _slots;
+        return SlotsSnapshot(_slots);
       });
     },
     build: () => AvailableSlotsCubit(getAvailableSlots),
