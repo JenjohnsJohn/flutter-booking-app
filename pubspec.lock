@@ -725,11 +725,10 @@ packages:
   write_outbox:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "0be6f445a96c4655bf39cfa445cf9b039dfd5477"
-      resolved-ref: "0be6f445a96c4655bf39cfa445cf9b039dfd5477"
-      url: "https://github.com/JenjohnsJohn/write_outbox.git"
-    source: git
+      name: write_outbox
+      sha256: "90571d65c460bc3779b000269ac88add222e05c58a573ee5619deb0a3a4cba90"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.3.2"
   xdg_directories:
     dependency: transitive
