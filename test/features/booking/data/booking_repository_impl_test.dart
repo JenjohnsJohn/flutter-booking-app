@@ -1,5 +1,6 @@
 import 'package:booking_app/features/booking/data/datasources/booking_data_source.dart';
 import 'package:booking_app/features/booking/data/local/bookings_cache.dart';
+import 'package:booking_app/features/booking/data/local/slots_cache.dart';
 import 'package:booking_app/features/booking/data/repositories/booking_repository_impl.dart';
 import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
@@ -27,6 +28,7 @@ BookingRepositoryImpl _repositoryOn(
   BookingDataSource dataSource, {
   OutboxStore? store,
   BookingsCache? cache,
+  SlotsCache? slotsCache,
   DateTime Function() now = DateTime.now,
 }) => BookingRepositoryImpl(
   dataSource,
@@ -36,6 +38,7 @@ BookingRepositoryImpl _repositoryOn(
     now: now,
   ),
   cache ?? InMemoryBookingsCache(),
+  slotsCache ?? InMemorySlotsCache(),
   now: now,
 );
 
@@ -56,8 +59,8 @@ void main() {
         .thenAnswer((_) async => payload);
   }
 
-  Future<List<TimeSlot>> getSlots() =>
-      repository.getSlots('svc-1', from: _from, to: _to);
+  Future<List<TimeSlot>> getSlots() async =>
+      (await repository.getSlots('svc-1', from: _from, to: _to)).slots;
 
   test('maps the payload to time slots', () async {
     givenPayload([
@@ -585,13 +588,172 @@ void main() {
     });
   });
 
+  group('free times without a connection', () {
+    // A Monday evening.
+    final loadedAt = DateTime(2026, 12, 7, 18, 5);
+    final ten = DateTime(2026, 12, 8, 10);
+    final eleven = DateTime(2026, 12, 8, 11);
+    final payload = <Map<String, Object?>>[
+      {'start': ten.toUtc().toIso8601String(), 'is_taken': false},
+      {'start': eleven.toUtc().toIso8601String(), 'is_taken': false},
+    ];
+
+    late SlotsCache slotsCache;
+    late BookingsCache cache;
+    late DateTime now;
+
+    setUp(() {
+      slotsCache = InMemorySlotsCache();
+      cache = InMemoryBookingsCache();
+      now = loadedAt;
+      repository = _repositoryOn(
+        dataSource,
+        cache: cache,
+        slotsCache: slotsCache,
+        now: () => now,
+      );
+    });
+
+    void givenNoConnection() {
+      when(
+        () => dataSource.fetchSlots(
+          any(),
+          from: any(named: 'from'),
+          to: any(named: 'to'),
+        ),
+      ).thenThrow(Exception('offline'));
+    }
+
+    test('fresh times carry no date and are kept', () async {
+      givenPayload(payload);
+
+      final snapshot = await repository.getSlots('svc-1', from: _from, to: _to);
+
+      expect(snapshot.savedAt, isNull);
+      final copy = await slotsCache.read('svc-1');
+      expect(copy?.slots, payload);
+      expect(copy?.savedAt, loadedAt);
+    });
+
+    test('returns the times of the last load and says from when', () async {
+      givenPayload(payload);
+      await getSlots();
+      givenNoConnection();
+      now = loadedAt.add(const Duration(hours: 14));
+
+      final snapshot = await repository.getSlots('svc-1', from: _from, to: _to);
+
+      expect(snapshot.slots, [TimeSlot(start: ten), TimeSlot(start: eleven)]);
+      expect(snapshot.savedAt, loadedAt);
+      expect(snapshot.savedAt!.isUtc, isFalse);
+    });
+
+    test('is a failure for a service whose times were never loaded', () async {
+      givenPayload(payload);
+      await getSlots();
+      givenNoConnection();
+
+      expect(
+        repository.getSlots('svc-2', from: _from, to: _to),
+        throwsA(isA<BookingException>()),
+      );
+    });
+
+    test('a payload that cannot be read does not replace the copy', () async {
+      givenPayload(payload);
+      await getSlots();
+      givenPayload([
+        {'start': 'tomorrow morning'},
+      ]);
+
+      await expectLater(getSlots(), throwsA(isA<BookingException>()));
+
+      expect((await slotsCache.read('svc-1'))?.slots, payload);
+    });
+
+    test('reports a copy that cannot be understood as a failure', () async {
+      await slotsCache.write('svc-1', (
+        savedAt: loadedAt,
+        slots: [
+          {'start': 7},
+        ],
+      ));
+      givenNoConnection();
+
+      expect(getSlots(), throwsA(isA<BookingException>()));
+    });
+
+    test('a time booked on this device is taken in the copy', () async {
+      givenPayload(payload);
+      await getSlots();
+      when(() => dataSource.createBooking('svc-1', ten)).thenAnswer(
+        (_) async => {
+          'id': 'bkg-7',
+          'service_id': 'svc-1',
+          'start': ten.toUtc().toIso8601String(),
+        },
+      );
+      await repository.book('svc-1', ten);
+      givenNoConnection();
+
+      final snapshot = await repository.getSlots('svc-1', from: _from, to: _to);
+
+      expect(snapshot.slots, [
+        TimeSlot(start: ten, isTaken: true),
+        TimeSlot(start: eleven),
+      ]);
+      expect(snapshot.savedAt, loadedAt);
+    });
+
+    test('the time a booking was moved to is taken in the copy; the time '
+        'it gave up stays as the backend last said', () async {
+      givenPayload([
+        {'start': ten.toUtc().toIso8601String(), 'is_taken': true},
+        {'start': eleven.toUtc().toIso8601String(), 'is_taken': false},
+      ]);
+      await getSlots();
+      when(() => dataSource.rescheduleBooking('bkg-7', eleven)).thenAnswer(
+        (_) async => {
+          'id': 'bkg-7',
+          'service_id': 'svc-1',
+          'start': eleven.toUtc().toIso8601String(),
+        },
+      );
+      await repository.reschedule('bkg-7', eleven);
+      givenNoConnection();
+
+      expect(await getSlots(), [
+        TimeSlot(start: ten, isTaken: true),
+        TimeSlot(start: eleven, isTaken: true),
+      ]);
+    });
+
+    test('booking works when no times were kept', () async {
+      when(() => dataSource.createBooking('svc-1', ten)).thenAnswer(
+        (_) async => {
+          'id': 'bkg-7',
+          'service_id': 'svc-1',
+          'start': ten.toUtc().toIso8601String(),
+        },
+      );
+
+      await repository.book('svc-1', ten);
+
+      expect(await slotsCache.read('svc-1'), isNull);
+    });
+  });
+
   group('the sample data source', () {
     late BookingRepositoryImpl sample;
 
     setUp(() => sample = _repositoryOn(InMemoryBookingDataSource()));
 
     test('matches the wire format and stays inside the range', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
 
       expect(slots, isNotEmpty);
       expect(slots.any((slot) => !slot.isTaken), isTrue);
@@ -602,7 +764,11 @@ void main() {
     });
 
     test('is closed on Sundays', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
 
       expect(
         slots.where((slot) => slot.start.weekday == DateTime.sunday),
@@ -611,14 +777,22 @@ void main() {
     });
 
     test('marks a booked time as taken, for every service', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.firstWhere((slot) => !slot.isTaken);
 
       final booking = await sample.book('svc-1', free.start);
 
       expect(booking.serviceId, 'svc-1');
       expect(booking.start, free.start);
-      final after = await sample.getSlots('svc-2', from: _from, to: _to);
+      final after = (await sample.getSlots(
+        'svc-2',
+        from: _from,
+        to: _to,
+      )).slots;
       expect(
         after.singleWhere((slot) => slot.start == free.start).isTaken,
         isTrue,
@@ -626,7 +800,11 @@ void main() {
     });
 
     test('refuses a time that is already taken', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.firstWhere((slot) => !slot.isTaken);
       final taken = slots.firstWhere((slot) => slot.isTaken);
       await sample.book('svc-1', free.start);
@@ -642,7 +820,11 @@ void main() {
     });
 
     test('lists the bookings that were made', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.where((slot) => !slot.isTaken).toList();
       expect((await sample.getBookings()).bookings, isEmpty);
 
@@ -653,14 +835,22 @@ void main() {
     });
 
     test('frees the time of a cancelled booking', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.firstWhere((slot) => !slot.isTaken);
       final booking = await sample.book('svc-1', free.start);
 
       await sample.cancel(booking.id);
 
       expect((await sample.getBookings()).bookings, isEmpty);
-      final after = await sample.getSlots('svc-1', from: _from, to: _to);
+      final after = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       expect(
         after.singleWhere((slot) => slot.start == free.start).isTaken,
         isFalse,
@@ -668,7 +858,11 @@ void main() {
     });
 
     test('does not reuse the id of a cancelled booking', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.firstWhere((slot) => !slot.isTaken);
       final cancelled = await sample.book('svc-1', free.start);
       await sample.cancel(cancelled.id);
@@ -683,7 +877,11 @@ void main() {
     });
 
     test('moves a booking: same id, new time taken, old time free', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.where((slot) => !slot.isTaken).toList();
       final booking = await sample.book('svc-1', free[0].start);
 
@@ -694,7 +892,11 @@ void main() {
         Booking(id: booking.id, serviceId: 'svc-1', start: free[1].start),
       );
       expect((await sample.getBookings()).bookings, [moved]);
-      final after = await sample.getSlots('svc-1', from: _from, to: _to);
+      final after = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       bool isTaken(DateTime start) =>
           after.singleWhere((slot) => slot.start == start).isTaken;
       expect(isTaken(free[0].start), isFalse);
@@ -702,7 +904,11 @@ void main() {
     });
 
     test('leaves a booking as it was when the new time is not free', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.where((slot) => !slot.isTaken).toList();
       final booking = await sample.book('svc-1', free[0].start);
       await sample.book('svc-2', free[1].start);
@@ -720,7 +926,11 @@ void main() {
     });
 
     test('moving a booking to its own time changes nothing', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.firstWhere((slot) => !slot.isTaken);
       final booking = await sample.book('svc-1', free.start);
 
@@ -728,7 +938,11 @@ void main() {
     });
 
     test('does not know a booking that was cancelled', () async {
-      final slots = await sample.getSlots('svc-1', from: _from, to: _to);
+      final slots = (await sample.getSlots(
+        'svc-1',
+        from: _from,
+        to: _to,
+      )).slots;
       final free = slots.where((slot) => !slot.isTaken).toList();
       final booking = await sample.book('svc-1', free[0].start);
       await sample.cancel(booking.id);

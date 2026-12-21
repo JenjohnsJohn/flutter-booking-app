@@ -14,12 +14,17 @@ final class AvailableSlotsLoading extends AvailableSlotsState {
 /// The schedule was loaded. [slots] is sorted by start time and is empty
 /// when nothing is free.
 final class AvailableSlotsLoaded extends AvailableSlotsState {
-  const AvailableSlotsLoaded(this.slots);
+  const AvailableSlotsLoaded(this.slots, {this.savedAt});
 
   final List<TimeSlot> slots;
 
+  /// Null when [slots] is what the backend says now. Otherwise there was no
+  /// connection, and [slots] is what was free when the times were last
+  /// loaded, at this moment.
+  final DateTime? savedAt;
+
   @override
-  List<Object?> get props => [slots];
+  List<Object?> get props => [slots, savedAt];
 }
 
 final class AvailableSlotsFailure extends AvailableSlotsState {

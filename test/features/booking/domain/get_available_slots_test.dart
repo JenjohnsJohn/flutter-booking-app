@@ -1,3 +1,4 @@
+import 'package:booking_app/features/booking/domain/entities/slots_snapshot.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_available_slots.dart';
@@ -21,14 +22,14 @@ void main() {
     getAvailableSlots = GetAvailableSlots(repository, now: () => _now);
   });
 
-  void givenSlots(List<TimeSlot> slots) {
+  void givenSlots(List<TimeSlot> slots, {DateTime? savedAt}) {
     when(
       () => repository.getSlots(
         any(),
         from: any(named: 'from'),
         to: any(named: 'to'),
       ),
-    ).thenAnswer((_) async => slots);
+    ).thenAnswer((_) async => SlotsSnapshot(slots, savedAt: savedAt));
   }
 
   test('asks for one week, starting after the lead time', () async {
@@ -45,13 +46,16 @@ void main() {
     final wednesdayNine = TimeSlot(start: DateTime(2026, 12, 9, 9));
     givenSlots([wednesdayNine, tuesdayTen]);
 
-    expect(await getAvailableSlots('svc-1'), [tuesdayTen, wednesdayNine]);
+    expect((await getAvailableSlots('svc-1')).slots, [
+      tuesdayTen,
+      wednesdayNine,
+    ]);
   });
 
   test('leaves out taken slots', () async {
     givenSlots([TimeSlot(start: DateTime(2026, 12, 8, 10), isTaken: true)]);
 
-    expect(await getAvailableSlots('svc-1'), isEmpty);
+    expect((await getAvailableSlots('svc-1')).slots, isEmpty);
   });
 
   test('leaves out slots that start within the lead time', () async {
@@ -59,7 +63,7 @@ void main() {
     final justInTime = TimeSlot(start: _earliest);
     givenSlots([tooSoon, justInTime]);
 
-    expect(await getAvailableSlots('svc-1'), [justInTime]);
+    expect((await getAvailableSlots('svc-1')).slots, [justInTime]);
   });
 
   test('leaves out slots after the booking window', () async {
@@ -67,7 +71,31 @@ void main() {
     final firstOutside = TimeSlot(start: _latest);
     givenSlots([lastInWindow, firstOutside]);
 
-    expect(await getAvailableSlots('svc-1'), [lastInWindow]);
+    expect((await getAvailableSlots('svc-1')).slots, [lastInWindow]);
+  });
+
+  test('says so when the times are fresh', () async {
+    givenSlots([TimeSlot(start: DateTime(2026, 12, 8, 10))]);
+
+    expect((await getAvailableSlots('svc-1')).savedAt, isNull);
+  });
+
+  test('applies the same rule to a copy and says from when it is', () async {
+    // Loaded on Monday evening and shown on Tuesday morning without a
+    // connection: Monday's times and the one at 09:00 have passed.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+    final tuesdayTen = TimeSlot(start: DateTime(2026, 12, 8, 10));
+    givenSlots([
+      TimeSlot(start: DateTime(2026, 12, 7, 19)),
+      TimeSlot(start: DateTime(2026, 12, 8, 9)),
+      TimeSlot(start: DateTime(2026, 12, 8, 11), isTaken: true),
+      tuesdayTen,
+    ], savedAt: savedAt);
+
+    expect(
+      await getAvailableSlots('svc-1'),
+      SlotsSnapshot([tuesdayTen], savedAt: savedAt),
+    );
   });
 
   test('passes a schedule failure on', () {

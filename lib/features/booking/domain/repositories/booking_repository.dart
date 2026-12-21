@@ -1,6 +1,6 @@
 import '../entities/booking.dart';
 import '../entities/bookings_snapshot.dart';
-import '../entities/time_slot.dart';
+import '../entities/slots_snapshot.dart';
 
 /// Thrown when the schedule cannot be loaded or understood, or a booking
 /// cannot be made.
@@ -57,8 +57,13 @@ abstract interface class BookingRepository {
   /// after [from] and before [to], taken ones included, in no particular
   /// order.
   ///
-  /// Throws a [BookingException] on failure.
-  Future<List<TimeSlot>> getSlots(
+  /// A missing connection is not a failure once the times of this service
+  /// have been loaded before: the result is then the copy kept on the
+  /// device, and its [SlotsSnapshot.savedAt] says from when. The copy is
+  /// not cut to [from] and [to].
+  ///
+  /// Throws a [BookingException] when there is nothing to return.
+  Future<SlotsSnapshot> getSlots(
     String serviceId, {
     required DateTime from,
     required DateTime to,

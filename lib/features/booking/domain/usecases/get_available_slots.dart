@@ -1,4 +1,4 @@
-import '../entities/time_slot.dart';
+import '../entities/slots_snapshot.dart';
 import '../repositories/booking_repository.dart';
 
 /// Lists the times a customer can still book for a service, earliest first.
@@ -6,7 +6,8 @@ import '../repositories/booking_repository.dart';
 /// A slot is offered when it is free, starts no sooner than [leadTime] from
 /// now and lies within the next [windowDays] days. The rule is applied here
 /// as well as passed to the repository, so the answer does not depend on
-/// how exactly a backend filters.
+/// how exactly a backend filters - and a copy of the schedule that was kept
+/// for the time without a connection loses the times that have passed since.
 class GetAvailableSlots {
   const GetAvailableSlots(this._repository, {this._now = DateTime.now});
 
@@ -21,23 +22,29 @@ class GetAvailableSlots {
   /// The clock. A parameter so tests can fix the current time.
   final DateTime Function() _now;
 
+  /// Without a connection the times come from the copy on the device, and
+  /// [SlotsSnapshot.savedAt] says from when it is.
+  ///
   /// Throws a [BookingException] when the schedule cannot be loaded.
-  Future<List<TimeSlot>> call(String serviceId) async {
+  Future<SlotsSnapshot> call(String serviceId) async {
     final earliest = _now().add(leadTime);
     final latest = earliest.add(const Duration(days: windowDays));
-    final slots = await _repository.getSlots(
+    final SlotsSnapshot(:slots, :savedAt) = await _repository.getSlots(
       serviceId,
       from: earliest,
       to: latest,
     );
-    return slots
-        .where(
-          (slot) =>
-              !slot.isTaken &&
-              !slot.start.isBefore(earliest) &&
-              slot.start.isBefore(latest),
-        )
-        .toList()
-      ..sort((a, b) => a.start.compareTo(b.start));
+    return SlotsSnapshot(
+      slots
+          .where(
+            (slot) =>
+                !slot.isTaken &&
+                !slot.start.isBefore(earliest) &&
+                slot.start.isBefore(latest),
+          )
+          .toList()
+        ..sort((a, b) => a.start.compareTo(b.start)),
+      savedAt: savedAt,
+    );
   }
 }

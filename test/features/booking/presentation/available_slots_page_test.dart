@@ -90,6 +90,70 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
   });
 
+  group('without a connection', () {
+    // A Monday evening.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+    final saved = AvailableSlotsLoaded(_loaded.slots, savedAt: savedAt);
+
+    testWidgets('says from when the times are, above the list', (tester) async {
+      await pumpPage(tester, saved);
+
+      expect(
+        find.text(
+          'No connection. These times were free on Mon, Dec 7, '
+          '6:05\u202fPM; some may be taken by now.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.cloud_off), findsOneWidget);
+      expect(find.text('2:30\u202fPM'), findsOneWidget);
+    });
+
+    testWidgets('says so in German', (tester) async {
+      await pumpPage(tester, saved, locale: const Locale('de'));
+
+      expect(
+        find.text(
+          'Keine Verbindung. Diese Termine waren am Mo., 7. Dez. um 18:05 Uhr '
+          'frei; einige können inzwischen vergeben sein.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a time can still be picked', (tester) async {
+      await pumpPage(tester, saved);
+
+      await tester.tap(find.text('2:30\u202fPM'));
+
+      expect(selected, [TimeSlot(start: DateTime(2026, 12, 8, 14, 30))]);
+    });
+
+    testWidgets('loads the same service again on "Try again"', (tester) async {
+      when(() => cubit.load('svc-1')).thenAnswer((_) async {});
+      await pumpPage(tester, saved);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verify(() => cubit.load('svc-1')).called(1);
+    });
+
+    testWidgets('keeps the note when none of the kept times is left', (
+      tester,
+    ) async {
+      await pumpPage(tester, AvailableSlotsLoaded(const [], savedAt: savedAt));
+
+      expect(find.textContaining('No connection.'), findsOneWidget);
+      expect(find.text('No free times in the next 7 days.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('shows no note when the times are fresh', (tester) async {
+    await pumpPage(tester, _loaded);
+
+    expect(find.byIcon(Icons.cloud_off), findsNothing);
+  });
+
   testWidgets('retries the same service after a failure', (tester) async {
     when(() => cubit.load('svc-1')).thenAnswer((_) async {});
     await pumpPage(tester, const AvailableSlotsFailure());

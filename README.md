@@ -30,7 +30,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Unsent cancellations survive a restart (outbox in a file) | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
-| Free times without a connection | planned |
+| Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
 | Accessibility pass | planned |
 
@@ -97,8 +97,8 @@ lib/
                        GetUpcomingBookings, CancelBooking, RescheduleBooking,
                        SendUnsentCancellations
       data/            data source, repository implementation
-        local/         the copy of the bookings for the time without a
-                       connection
+        local/         the copies of the bookings and of the free times for
+                       the time without a connection
         sync/          the outbox for cancellations made without a connection
                        and the file it is kept in
       presentation/    cubits and pages for the free times, the confirmation,
@@ -335,6 +335,29 @@ language, add `app_<code>.arb`.
   is read and replaced as a whole and filtered in memory, so a second file
   is enough. The free times are the first data that would be queried by
   service and by day, and the question comes up again there.
+- **The free times open without a connection, and say that they may be
+  wrong.** The answer to "which times?" is kept per service in a third JSON
+  file (`SlotsCache`), in wire format. Without a connection the repository
+  returns the copy of that service as a `SlotsSnapshot` with the time of the
+  load, and both lists of times - booking and moving - say "No connection.
+  These times were free on ...; some may be taken by now." Unlike a price, a
+  free time goes stale by other people's actions, so the note says more than
+  a date. A time can still be tapped: the connection may be back a moment
+  later, and whether a time is free is decided by the backend when the
+  booking is made, with or without a copy.
+- **The use case does not know it is reading a copy.** `GetAvailableSlots`
+  applies the lead time and the seven-day window to whatever the repository
+  returns, so times that have passed since the load drop out of a copy
+  without any code for it.
+- **The customer's own booking is taken in the copy.** A time booked on
+  this device, or the time a booking was moved to, is marked as taken in the
+  copy of that service. The time a moved booking gave up stays taken there:
+  whether it is free again is for the backend to say.
+- **Still no database.** One file holds the times of every service, keyed
+  by service id; a write reads it, replaces one service and writes it back,
+  and writes wait for each other. That is a week of hourly times for a
+  handful of services. Queries by day would be the reason to change it, and
+  the screens do not ask for any.
 - **A damaged outbox file must not lock the customer out.** A file that
   cannot be read is moved aside and a new one is started. The cancellations
   in it are lost, so their bookings are listed again and can be cancelled

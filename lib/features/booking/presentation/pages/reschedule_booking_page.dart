@@ -6,6 +6,7 @@ import '../../domain/entities/time_slot.dart';
 import '../../domain/usecases/get_available_slots.dart';
 import '../../domain/usecases/reschedule_booking.dart';
 import '../cubit/reschedule_booking_cubit.dart';
+import '../widgets/saved_slots_note.dart';
 import '../widgets/slot_list.dart';
 
 /// Shows one booking with the free times of its service and moves the
@@ -49,7 +50,11 @@ class RescheduleBookingPage extends StatelessWidget {
             actionLabel: l10n.bookingsTitle,
             onAction: onBackToBookings,
           ),
-          RescheduleBookingReady() => _Picker(state: state),
+          RescheduleBookingReady() => _Picker(
+            state: state,
+            onRetry: () =>
+                context.read<RescheduleBookingCubit>().load(bookingId),
+          ),
           RescheduleBookingDone(:final booking) => _Message(
             icon: Icons.check_circle_outline,
             text: l10n.rescheduleDone,
@@ -65,9 +70,12 @@ class RescheduleBookingPage extends StatelessWidget {
 
 /// The booking as it is now, above the times it can be moved to.
 class _Picker extends StatelessWidget {
-  const _Picker({required this.state});
+  const _Picker({required this.state, required this.onRetry});
 
   final RescheduleBookingReady state;
+
+  /// Loads the booking and the free times again.
+  final VoidCallback onRetry;
 
   Future<void> _askAndMove(BuildContext context, TimeSlot slot) async {
     // Read before the dialog opens: the list may be gone when it closes.
@@ -133,6 +141,12 @@ class _Picker extends StatelessWidget {
         ),
         if (problem != null) _Problem(text: problem),
         const Divider(height: 1),
+        if (state.slotsSavedAt case final savedAt?)
+          SavedSlotsNote(
+            savedAt: savedAt,
+            // Not while a move runs: loading would drop its result.
+            onRetry: isMoving ? null : onRetry,
+          ),
         Expanded(
           child: state.slots.isEmpty
               ? _Message(text: l10n.slotsEmpty(GetAvailableSlots.windowDays))
