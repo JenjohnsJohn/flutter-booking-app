@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
+import 'package:booking_app/features/booking/domain/entities/slots_snapshot.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
@@ -38,11 +39,13 @@ final _moved = Booking(id: 'bkg-1', serviceId: 'svc-1', start: _eleven.start);
 
 RescheduleBookingReady _ready({
   List<TimeSlot>? slots,
+  DateTime? slotsSavedAt,
   DateTime? movingTo,
   RescheduleProblem? problem,
 }) => RescheduleBookingReady(
   upcoming: _upcoming,
   slots: slots ?? _slots,
+  slotsSavedAt: slotsSavedAt,
   movingTo: movingTo,
   problem: problem,
 );
@@ -69,7 +72,8 @@ void main() {
     rescheduleBooking = _MockRescheduleBooking();
     when(() => getUpcomingBookings())
         .thenAnswer((_) async => UpcomingBookings([_other, _upcoming]));
-    when(() => getAvailableSlots('svc-1')).thenAnswer((_) async => _slots);
+    when(() => getAvailableSlots('svc-1'))
+        .thenAnswer((_) async => SlotsSnapshot(_slots));
     when(() => rescheduleBooking(any(), any())).thenAnswer((_) async => _moved);
   });
 
@@ -115,6 +119,48 @@ void main() {
         const RescheduleBookingLoadFailure(),
         const RescheduleBookingLoading(),
         _ready(),
+      ],
+    );
+
+    blocTest<RescheduleBookingCubit, RescheduleBookingState>(
+      'passes on from when the times are when there was no connection',
+      setUp: () => when(() => getAvailableSlots('svc-1')).thenAnswer(
+        (_) async =>
+            SlotsSnapshot(_slots, savedAt: DateTime(2026, 12, 7, 18, 5)),
+      ),
+      build: build,
+      act: (cubit) => cubit.load('bkg-1'),
+      expect: () => [
+        const RescheduleBookingLoading(),
+        _ready(slotsSavedAt: DateTime(2026, 12, 7, 18, 5)),
+      ],
+    );
+
+    blocTest<RescheduleBookingCubit, RescheduleBookingState>(
+      'keeps that date while a move runs and after one that failed',
+      setUp: () {
+        when(() => getAvailableSlots('svc-1')).thenAnswer(
+          (_) async =>
+              SlotsSnapshot(_slots, savedAt: DateTime(2026, 12, 7, 18, 5)),
+        );
+        when(() => rescheduleBooking(any(), any()))
+            .thenThrow(const BookingException('offline'));
+      },
+      build: build,
+      act: (cubit) async {
+        await cubit.load('bkg-1');
+        await cubit.reschedule(_eleven);
+      },
+      skip: 2,
+      expect: () => [
+        _ready(
+          slotsSavedAt: DateTime(2026, 12, 7, 18, 5),
+          movingTo: _eleven.start,
+        ),
+        _ready(
+          slotsSavedAt: DateTime(2026, 12, 7, 18, 5),
+          problem: RescheduleProblem.failed,
+        ),
       ],
     );
 
