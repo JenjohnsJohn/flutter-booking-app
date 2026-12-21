@@ -29,7 +29,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Cancelling without a connection: kept in an outbox, sent later | done |
 | Unsent cancellations survive a restart (outbox in a file) | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
-| Catalogue and free times without a connection | planned |
+| Catalogue and service details without a connection: the services of the last load, marked as such | done |
+| Free times without a connection | planned |
 | English / German localisation: app strings, durations, prices, dates, times | done |
 | Accessibility pass | planned |
 
@@ -83,8 +84,11 @@ lib/
   l10n/                app_en.arb (template), app_de.arb, `context.l10n`
   features/
     catalogue/
-      domain/          Service entity, repository contract, use cases
+      domain/          Service and CatalogueSnapshot entities, repository
+                       contract, use cases
       data/            DTO, data source, repository implementation
+        local/         the copy of the catalogue for the time without a
+                       connection
       presentation/    cubits and pages for the catalogue and service details
     booking/
       domain/          TimeSlot, Booking, BookingsSnapshot and UpcomingBooking
@@ -306,6 +310,31 @@ language, add `app_<code>.arb`.
   must stay. A copy that cannot be read counts as no copy, and a failed
   write is ignored - the copy must never be the reason a screen fails.
   A backend answer that cannot be understood does not replace a good copy.
+- **The catalogue opens without a connection, built the same way.** Every
+  answer to "which services?" is kept in a second JSON file in the cache
+  directory, behind its own two-method interface (`CatalogueCache`), in
+  wire format. When the backend cannot be reached the repository returns
+  that copy as a `CatalogueSnapshot` with the time of the load; a missing
+  connection is a failure only if the catalogue was never loaded. The
+  catalogue screen says "No connection. These are the services as of ..."
+  above the search field, with a retry button, and the service screen says
+  the same about price and duration. Search keeps working on the copy, and
+  "My bookings" gets its service names from it.
+- **The copy passes through the same code as a fresh answer.** It is parsed
+  by the same DTO and filtered and sorted by the same use case, so a
+  retired service is hidden offline as well. The snapshot carries `savedAt`
+  from the repository through the use cases to the state, and each layer
+  only hands it on.
+- **A service that is missing from the copy is not called "no longer
+  available".** A link can point to a service that was added after the
+  last load. Without a connection the app cannot tell that apart from a
+  retired one, so the service screen shows "could not be loaded" with a
+  retry instead of a statement it cannot back.
+- **Two files instead of a database, for now.** The earlier note expected
+  a database once the catalogue is stored. It is still one short list that
+  is read and replaced as a whole and filtered in memory, so a second file
+  is enough. The free times are the first data that would be queried by
+  service and by day, and the question comes up again there.
 - **A damaged outbox file must not lock the customer out.** A file that
   cannot be read is moved aside and a new one is started. The cancellations
   in it are lost, so their bookings are listed again and can be cancelled
