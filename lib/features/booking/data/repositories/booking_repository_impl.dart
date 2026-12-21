@@ -1,16 +1,19 @@
 import '../../domain/entities/booking.dart';
 import '../../domain/entities/bookings_snapshot.dart';
+import '../../domain/entities/slots_snapshot.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/repositories/booking_repository.dart';
 import '../datasources/booking_data_source.dart';
 import '../local/bookings_cache.dart';
+import '../local/slots_cache.dart';
 import '../sync/cancellation_outbox.dart';
 
 class BookingRepositoryImpl implements BookingRepository {
   const BookingRepositoryImpl(
     this._dataSource,
     this._cancellations,
-    this._cache, {
+    this._cache,
+    this._slotsCache, {
     this._now = DateTime.now,
   });
 
@@ -22,22 +25,40 @@ class BookingRepositoryImpl implements BookingRepository {
   /// written through to it.
   final BookingsCache _cache;
 
+  /// The backend's last answer to "which times?" for each service, for the
+  /// time without a connection.
+  final SlotsCache _slotsCache;
+
   /// The clock. A parameter so tests can fix the current time.
   final DateTime Function() _now;
 
   @override
-  Future<List<TimeSlot>> getSlots(
+  Future<SlotsSnapshot> getSlots(
     String serviceId, {
     required DateTime from,
     required DateTime to,
   }) async {
     try {
-      final payload = await _dataSource.fetchSlots(
-        serviceId,
-        from: from,
-        to: to,
-      );
-      return [for (final json in payload) _slotFromJson(json)];
+      final List<Map<String, Object?>> payload;
+      try {
+        payload = await _dataSource.fetchSlots(serviceId, from: from, to: to);
+      } on Exception {
+        // Not reachable. The copy on the device is the next best answer;
+        // without one this is the failure it always was. The copy covers
+        // the week that was asked for back then, so the caller sees what it
+        // holds instead of a cut to [from] and [to].
+        final copy = await _slotsCache.read(serviceId);
+        if (copy == null) rethrow;
+        return SlotsSnapshot(
+          _slotsFromJson(copy.slots),
+          savedAt: copy.savedAt.toLocal(),
+        );
+      }
+      final snapshot = SlotsSnapshot(_slotsFromJson(payload));
+      // Kept only after it could be read, so a bad answer never replaces a
+      // good copy.
+      await _slotsCache.write(serviceId, (savedAt: _now(), slots: payload));
+      return snapshot;
     } on FormatException catch (error) {
       throw BookingException('Malformed schedule response', cause: error);
     } on Exception catch (error) {
@@ -51,6 +72,7 @@ class BookingRepositoryImpl implements BookingRepository {
       final json = await _dataSource.createBooking(serviceId, start);
       final booking = _bookingFromJson(json);
       await _updateCopy((bookings) => bookings.add(json));
+      await _takeInCopy(booking);
       return booking;
     } on SlotConflict {
       throw const SlotUnavailableException();
@@ -115,6 +137,28 @@ class BookingRepositoryImpl implements BookingRepository {
     await _cache.write((savedAt: copy.savedAt, bookings: bookings));
   }
 
+  /// Marks the time of a booking made or moved on this device as taken in
+  /// the copy of its service's times, so the copy does not offer the
+  /// customer their own appointment again. The time a moved booking gave
+  /// up stays taken in the copy: whether it is free again is for the
+  /// backend to say.
+  Future<void> _takeInCopy(Booking booking) async {
+    final copy = await _slotsCache.read(booking.serviceId);
+    if (copy == null) return;
+    bool isBooked(Map<String, Object?> json) => switch (json['start']) {
+      final String start =>
+        DateTime.tryParse(start)?.isAtSameMomentAs(booking.start) ?? false,
+      _ => false,
+    };
+    await _slotsCache.write(booking.serviceId, (
+      savedAt: copy.savedAt,
+      slots: [
+        for (final json in copy.slots)
+          isBooked(json) ? {...json, 'is_taken': true} : json,
+      ],
+    ));
+  }
+
   static void _removeById(List<Map<String, Object?>> bookings, String id) =>
       bookings.removeWhere((json) => json['id'] == id);
 
@@ -155,6 +199,7 @@ class BookingRepositoryImpl implements BookingRepository {
         _removeById(bookings, bookingId);
         bookings.add(json);
       });
+      await _takeInCopy(booking);
       return booking;
     } on SlotConflict {
       throw const SlotUnavailableException();
@@ -181,6 +226,10 @@ class BookingRepositoryImpl implements BookingRepository {
     }
     throw FormatException('Unexpected booking payload', json);
   }
+
+  static List<TimeSlot> _slotsFromJson(List<Map<String, Object?>> payload) => [
+    for (final json in payload) _slotFromJson(json),
+  ];
 
   /// A slot is two fields, so it is parsed here instead of through a DTO
   /// class. Start times are shown in the device's time zone, whichever zone
