@@ -26,11 +26,13 @@ final _wednesdayTen = TimeSlot(start: DateTime(2026, 12, 9, 10));
 RescheduleBookingReady _ready({
   String? serviceName = 'Wash',
   List<TimeSlot>? slots,
+  DateTime? slotsSavedAt,
   DateTime? movingTo,
   RescheduleProblem? problem,
 }) => RescheduleBookingReady(
   upcoming: UpcomingBooking(booking: _wash, serviceName: serviceName),
   slots: slots ?? [_wednesdayNine, _wednesdayTen],
+  slotsSavedAt: slotsSavedAt,
   movingTo: movingTo,
   problem: problem,
 );
@@ -209,6 +211,52 @@ void main() {
     await tester.tap(find.text('Try again'));
 
     verify(() => cubit.load('bkg-1')).called(1);
+  });
+
+  group('without a connection', () {
+    // A Monday evening.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    testWidgets('says from when the times are, above the list', (tester) async {
+      await pumpPage(tester, _ready(slotsSavedAt: savedAt));
+
+      expect(
+        find.text(
+          'No connection. These times were free on Mon, Dec 7, '
+          '6:05\u202fPM; some may be taken by now.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('10:00\u202fAM'), findsOneWidget);
+    });
+
+    testWidgets('loads the booking again on "Try again"', (tester) async {
+      when(() => cubit.load(any())).thenAnswer((_) async {});
+      await pumpPage(tester, _ready(slotsSavedAt: savedAt));
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verify(() => cubit.load('bkg-1')).called(1);
+    });
+
+    testWidgets('does not load again while the booking is being moved', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        _ready(slotsSavedAt: savedAt, movingTo: _wednesdayTen.start),
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verifyNever(() => cubit.load(any()));
+    });
+
+    testWidgets('shows no note when the times are fresh', (tester) async {
+      await pumpPage(tester, _ready());
+
+      expect(find.byIcon(Icons.cloud_off), findsNothing);
+    });
   });
 
   testWidgets('is translated to German', (tester) async {
