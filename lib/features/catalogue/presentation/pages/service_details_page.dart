@@ -38,8 +38,10 @@ class ServiceDetailsPage extends StatelessWidget {
           ServiceDetailsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          ServiceDetailsLoaded(:final service) => _Details(
+          ServiceDetailsLoaded(:final service, :final savedAt) => _Details(
             service: service,
+            savedAt: savedAt,
+            onRetry: () => context.read<ServiceDetailsCubit>().load(serviceId),
             onShowAvailableSlots: onShowAvailableSlots,
           ),
           ServiceDetailsNotFound() => _Message(
@@ -59,9 +61,18 @@ class ServiceDetailsPage extends StatelessWidget {
 }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.service, required this.onShowAvailableSlots});
+  const _Details({
+    required this.service,
+    required this.savedAt,
+    required this.onRetry,
+    required this.onShowAvailableSlots,
+  });
 
   final Service service;
+
+  /// Set when [service] comes from the copy kept on the device.
+  final DateTime? savedAt;
+  final VoidCallback onRetry;
   final VoidCallback onShowAvailableSlots;
 
   @override
@@ -71,6 +82,8 @@ class _Details extends StatelessWidget {
     return ListView(
       padding: const .all(24),
       children: [
+        if (savedAt case final savedAt?)
+          _Saved(text: l10n.serviceSaved(savedAt, savedAt), onRetry: onRetry),
         Text(service.name, style: textTheme.headlineSmall),
         const SizedBox(height: 16),
         ListTile(
@@ -89,6 +102,54 @@ class _Details extends StatelessWidget {
           child: Text(l10n.actionSeeAvailableTimes),
         ),
       ],
+    );
+  }
+}
+
+/// Says above the details that they are the copy kept on the device, from when, and offers
+/// to ask the backend again. Information, not an error: the
+/// service is there.
+class _Saved extends StatelessWidget {
+  const _Saved({required this.text, required this.onRetry});
+
+  final String text;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const .only(bottom: 24),
+        padding: const .fromLTRB(12, 12, 12, 4),
+        decoration: BoxDecoration(
+          color: colors.secondaryContainer,
+          borderRadius: .circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: .end,
+          children: [
+            Row(
+              crossAxisAlignment: .start,
+              children: [
+                Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(color: colors.onSecondaryContainer),
+                  ),
+                ),
+              ],
+            ),
+            TextButton(
+              onPressed: onRetry,
+              child: Text(context.l10n.actionRetry),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
