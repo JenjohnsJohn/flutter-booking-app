@@ -8,7 +8,8 @@ import '../repositories/booking_repository.dart';
 /// The names come from the catalogue, retired services included: a service
 /// that can no longer be booked may still have bookings. They are an extra,
 /// so when the catalogue cannot be loaded the bookings are returned without
-/// names instead of not at all.
+/// names instead of not at all. Names from the copy of the catalogue on the
+/// device are as good as current ones here.
 ///
 /// Without a connection the result is the copy kept on the device; see
 /// [UpcomingBookings.savedAt].
@@ -44,8 +45,10 @@ class GetUpcomingBookings {
 
   Future<Map<String, String>> _names() async {
     try {
-      final services = await _catalogue.getServices();
-      return {for (final service in services) service.id: service.name};
+      final catalogue = await _catalogue.getServices();
+      return {
+        for (final service in catalogue.services) service.id: service.name,
+      };
     } on CatalogueException {
       return const {};
     }

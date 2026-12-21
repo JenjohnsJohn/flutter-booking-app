@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:booking_app/features/catalogue/domain/entities/catalogue_snapshot.dart';
 import 'package:booking_app/features/catalogue/domain/entities/service.dart';
 import 'package:booking_app/features/catalogue/domain/repositories/catalogue_repository.dart';
 import 'package:booking_app/features/catalogue/domain/usecases/get_bookable_services.dart';
@@ -34,7 +35,8 @@ void main() {
   blocTest<CatalogueCubit, CatalogueState>(
     'emits the services when loading succeeds',
     setUp: () =>
-        when(getBookableServices.call).thenAnswer((_) async => [_wash]),
+        when(getBookableServices.call)
+            .thenAnswer((_) async => const CatalogueSnapshot([_wash])),
     build: () => CatalogueCubit(getBookableServices),
     act: (cubit) => cubit.load(),
     expect: () => const [
@@ -42,6 +44,60 @@ void main() {
       CatalogueLoaded([_wash]),
     ],
   );
+
+  group('without a connection', () {
+    // A Monday evening.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    setUp(
+      () => when(getBookableServices.call).thenAnswer(
+        (_) async => CatalogueSnapshot(const [_valet, _wash], savedAt: savedAt),
+      ),
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'emits the services kept on the device and says from when',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) => cubit.load(),
+      expect: () => [
+        const CatalogueLoading(),
+        CatalogueLoaded(const [_valet, _wash], savedAt: savedAt),
+      ],
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'a search keeps the note about the copy',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) async {
+        await cubit.load();
+        cubit.search('wa');
+      },
+      skip: 2,
+      expect: () => [
+        CatalogueLoaded(
+          const [_valet, _wash],
+          query: 'wa',
+          matches: const [_wash],
+          savedAt: savedAt,
+        ),
+      ],
+    );
+
+    blocTest<CatalogueCubit, CatalogueState>(
+      'drops the note when the backend answers again',
+      build: () => CatalogueCubit(getBookableServices),
+      act: (cubit) async {
+        await cubit.load();
+        when(getBookableServices.call)
+            .thenAnswer((_) async => const CatalogueSnapshot([_wash]));
+        await cubit.load();
+      },
+      skip: 3,
+      expect: () => const [
+        CatalogueLoaded([_wash]),
+      ],
+    );
+  });
 
   blocTest<CatalogueCubit, CatalogueState>(
     'emits a failure when loading fails',
@@ -59,7 +115,7 @@ void main() {
       var calls = 0;
       when(getBookableServices.call).thenAnswer((_) async {
         if (calls++ == 0) throw const CatalogueException('boom');
-        return [_wash];
+        return const CatalogueSnapshot([_wash]);
       });
     },
     build: () => CatalogueCubit(getBookableServices),
@@ -77,9 +133,8 @@ void main() {
 
   group('search', () {
     setUp(
-      () =>
-          when(getBookableServices.call)
-              .thenAnswer((_) async => [_valet, _wash]),
+      () => when(getBookableServices.call)
+          .thenAnswer((_) async => const CatalogueSnapshot([_valet, _wash])),
     );
 
     blocTest<CatalogueCubit, CatalogueState>(

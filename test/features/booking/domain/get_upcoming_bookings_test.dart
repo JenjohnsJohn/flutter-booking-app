@@ -3,6 +3,7 @@ import 'package:booking_app/features/booking/domain/entities/bookings_snapshot.d
 import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_upcoming_bookings.dart';
+import 'package:booking_app/features/catalogue/domain/entities/catalogue_snapshot.dart';
 import 'package:booking_app/features/catalogue/domain/entities/service.dart';
 import 'package:booking_app/features/catalogue/domain/repositories/catalogue_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +33,7 @@ void main() {
       now: () => _now,
     );
     when(catalogue.getServices).thenAnswer(
-      (_) async => const [
+      (_) async => const CatalogueSnapshot([
         Service(
           id: 'svc-1',
           name: 'Wash',
@@ -46,7 +47,7 @@ void main() {
           priceCents: 3500,
           isActive: false,
         ),
-      ],
+      ]),
     );
   });
 
@@ -117,6 +118,29 @@ void main() {
     expect((await getUpcomingBookings()).bookings, [
       UpcomingBooking(booking: booking),
     ]);
+  });
+
+  test('takes the names from a copy of the catalogue as well', () async {
+    final booking = _booking('bkg-1', DateTime(2026, 12, 9, 9));
+    givenBookings([booking]);
+    when(catalogue.getServices).thenAnswer(
+      (_) async => CatalogueSnapshot(const [
+        Service(
+          id: 'svc-1',
+          name: 'Wash',
+          duration: Duration(minutes: 30),
+          priceCents: 1900,
+        ),
+      ], savedAt: DateTime(2026, 12, 7, 18, 5)),
+    );
+
+    final upcoming = await getUpcomingBookings();
+
+    expect(upcoming.bookings, [
+      UpcomingBooking(booking: booking, serviceName: 'Wash'),
+    ]);
+    // The bookings themselves are current.
+    expect(upcoming.savedAt, isNull);
   });
 
   test('says nothing about a copy when the bookings are current', () async {

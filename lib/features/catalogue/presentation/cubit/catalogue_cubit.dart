@@ -18,10 +18,14 @@ class CatalogueCubit extends Cubit<CatalogueState> {
   final SearchServices _searchServices;
 
   /// Loads the catalogue. Safe to call again to retry after a failure.
+  ///
+  /// Without a connection the services are the ones kept on the device,
+  /// and [CatalogueLoaded.savedAt] is set.
   Future<void> load() async {
     emit(const CatalogueLoading());
     try {
-      emit(CatalogueLoaded(await _getBookableServices()));
+      final snapshot = await _getBookableServices();
+      emit(CatalogueLoaded(snapshot.services, savedAt: snapshot.savedAt));
     } on CatalogueException {
       emit(const CatalogueFailure());
     }
@@ -40,6 +44,7 @@ class CatalogueCubit extends Cubit<CatalogueState> {
         current.services,
         query: query,
         matches: _searchServices(current.services, query),
+        savedAt: current.savedAt,
       ),
     );
   }

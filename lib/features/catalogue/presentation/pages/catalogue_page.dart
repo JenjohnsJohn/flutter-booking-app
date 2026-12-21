@@ -42,29 +42,49 @@ class CataloguePage extends StatelessWidget {
           CatalogueLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          CatalogueLoaded(:final services) when services.isEmpty => _Message(
-            text: l10n.catalogueEmpty,
-          ),
-          CatalogueLoaded(:final query, :final matches) => Column(
-            children: [
-              _SearchField(onChanged: context.read<CatalogueCubit>().search),
-              Expanded(
-                child: matches.isEmpty
-                    ? _Message(text: l10n.catalogueNoMatches(query.trim()))
-                    : ListView.separated(
-                        itemCount: matches.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (_, index) {
-                          final service = matches[index];
-                          return _ServiceTile(
-                            service: service,
-                            onTap: () => onServiceSelected(service),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+          // A saved copy is shown even when it is empty, because the note
+          // about it sits above the list.
+          CatalogueLoaded(:final services, savedAt: null)
+              when services.isEmpty =>
+            _Message(text: l10n.catalogueEmpty),
+          CatalogueLoaded(
+            :final services,
+            :final query,
+            :final matches,
+            :final savedAt,
+          ) =>
+            Column(
+              children: [
+                if (savedAt != null)
+                  _Saved(
+                    text: l10n.catalogueSaved(savedAt, savedAt),
+                    onRetry: context.read<CatalogueCubit>().load,
+                  ),
+                // An empty copy gets the note alone: whether there is
+                // nothing to book right now is not known.
+                if (services.isNotEmpty) ...[
+                  _SearchField(
+                    onChanged: context.read<CatalogueCubit>().search,
+                  ),
+                  Expanded(
+                    child: matches.isEmpty
+                        ? _Message(text: l10n.catalogueNoMatches(query.trim()))
+                        : ListView.separated(
+                            itemCount: matches.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (_, index) {
+                              final service = matches[index];
+                              return _ServiceTile(
+                                service: service,
+                                onTap: () => onServiceSelected(service),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ],
+            ),
           CatalogueFailure() => _Message(
             text: l10n.catalogueLoadFailed,
             onRetry: context.read<CatalogueCubit>().load,
@@ -123,6 +143,54 @@ class _SearchFieldState extends State<_SearchField> {
                   ),
             border: const OutlineInputBorder(),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Says above the list that it is the copy kept on the device, from when, and offers
+/// to ask the backend again. Information, not an error: the
+/// services are there.
+class _Saved extends StatelessWidget {
+  const _Saved({required this.text, required this.onRetry});
+
+  final String text;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const .fromLTRB(16, 12, 16, 0),
+        padding: const .fromLTRB(12, 12, 12, 4),
+        decoration: BoxDecoration(
+          color: colors.secondaryContainer,
+          borderRadius: .circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: .end,
+          children: [
+            Row(
+              crossAxisAlignment: .start,
+              children: [
+                Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(color: colors.onSecondaryContainer),
+                  ),
+                ),
+              ],
+            ),
+            TextButton(
+              onPressed: onRetry,
+              child: Text(context.l10n.actionRetry),
+            ),
+          ],
         ),
       ),
     );

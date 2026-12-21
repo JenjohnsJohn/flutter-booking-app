@@ -1,3 +1,4 @@
+import 'package:booking_app/features/catalogue/domain/entities/catalogue_snapshot.dart';
 import 'package:booking_app/features/catalogue/domain/entities/service.dart';
 import 'package:booking_app/features/catalogue/domain/repositories/catalogue_repository.dart';
 import 'package:booking_app/features/catalogue/domain/usecases/get_bookable_services.dart';
@@ -25,23 +26,50 @@ void main() {
   });
 
   test('returns the service with the given id', () async {
-    when(repository.getServices)
-        .thenAnswer((_) async => [_service('a'), _service('b')]);
+    when(repository.getServices).thenAnswer(
+      (_) async => CatalogueSnapshot([_service('a'), _service('b')]),
+    );
 
-    expect(await getServiceById('b'), _service('b'));
+    expect(await getServiceById('b'), ServiceLookup(_service('b')));
   });
 
   test('returns null for an unknown id', () async {
-    when(repository.getServices).thenAnswer((_) async => [_service('a')]);
+    when(repository.getServices)
+        .thenAnswer((_) async => CatalogueSnapshot([_service('a')]));
 
-    expect(await getServiceById('missing'), isNull);
+    expect(await getServiceById('missing'), const ServiceLookup(null));
   });
 
   test('returns null for a service that can no longer be booked', () async {
-    when(repository.getServices)
-        .thenAnswer((_) async => [_service('a', isActive: false)]);
+    when(repository.getServices).thenAnswer(
+      (_) async => CatalogueSnapshot([_service('a', isActive: false)]),
+    );
 
-    expect(await getServiceById('a'), isNull);
+    expect(await getServiceById('a'), const ServiceLookup(null));
+  });
+
+  group('from the copy on the device', () {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    setUp(
+      () => when(repository.getServices).thenAnswer(
+        (_) async => CatalogueSnapshot([_service('a')], savedAt: savedAt),
+      ),
+    );
+
+    test('says from when the service is', () async {
+      expect(
+        await getServiceById('a'),
+        ServiceLookup(_service('a'), savedAt: savedAt),
+      );
+    });
+
+    test('says from when the copy is that does not have the id', () async {
+      expect(
+        await getServiceById('missing'),
+        ServiceLookup(null, savedAt: savedAt),
+      );
+    });
   });
 
   test('lets a repository failure through unchanged', () {

@@ -16,6 +16,7 @@ final class CatalogueLoaded extends CatalogueState {
     this.services, {
     this.query = '',
     List<Service>? matches,
+    this.savedAt,
   }) : matches = matches ?? services;
 
   /// Every service that can be booked.
@@ -27,8 +28,12 @@ final class CatalogueLoaded extends CatalogueState {
   /// The services that match [query]; all of them while it is empty.
   final List<Service> matches;
 
+  /// Set when the backend could not be reached: [services] is then the
+  /// copy kept on the device, and this is when the backend was last asked.
+  final DateTime? savedAt;
+
   @override
-  List<Object?> get props => [services, query, matches];
+  List<Object?> get props => [services, query, matches, savedAt];
 }
 
 final class CatalogueFailure extends CatalogueState {

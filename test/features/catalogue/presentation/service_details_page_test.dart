@@ -86,6 +86,72 @@ void main() {
     expect(showAvailableSlotsCalls, 1);
   });
 
+  testWidgets('says nothing about a copy when the service is current', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      const ServiceDetailsLoaded(
+        Service(
+          id: 'svc-1',
+          name: 'Wash',
+          duration: Duration(minutes: 30),
+          priceCents: 1950,
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.cloud_off), findsNothing);
+  });
+
+  group('without a connection', () {
+    const wash = Service(
+      id: 'svc-1',
+      name: 'Wash',
+      duration: Duration(minutes: 30),
+      priceCents: 1950,
+    );
+    // A Monday evening.
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    testWidgets('says from when the details are', (tester) async {
+      await pumpPage(tester, ServiceDetailsLoaded(wash, savedAt: savedAt));
+
+      expect(
+        find.text(
+          'No connection. Price and duration are as of Mon, Dec 7, 6:05\u202fPM.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('€19.50'), findsOneWidget);
+      expect(find.text('See available times'), findsOneWidget);
+    });
+
+    testWidgets('says so in German', (tester) async {
+      await pumpPage(
+        tester,
+        ServiceDetailsLoaded(wash, savedAt: savedAt),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          'Keine Verbindung. Stand von Preis und Dauer: Mo., 7. Dez., 18:05 Uhr.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('loads the same service again on "Try again"', (tester) async {
+      when(() => cubit.load('svc-1')).thenAnswer((_) async {});
+      await pumpPage(tester, ServiceDetailsLoaded(wash, savedAt: savedAt));
+
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+
+      verify(() => cubit.load('svc-1')).called(1);
+    });
+  });
+
   testWidgets('leads back to the catalogue when the service is gone', (
     tester,
   ) async {
