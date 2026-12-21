@@ -15,10 +15,14 @@ class AvailableSlotsCubit extends Cubit<AvailableSlotsState> {
 
   /// Loads the free times of the service with [serviceId]. Safe to call
   /// again to retry after a failure.
+  ///
+  /// Without a connection the times of the last load are shown instead, and
+  /// [AvailableSlotsLoaded.savedAt] is set.
   Future<void> load(String serviceId) async {
     emit(const AvailableSlotsLoading());
     try {
-      emit(AvailableSlotsLoaded(await _getAvailableSlots(serviceId)));
+      final snapshot = await _getAvailableSlots(serviceId);
+      emit(AvailableSlotsLoaded(snapshot.slots, savedAt: snapshot.savedAt));
     } on BookingException {
       emit(const AvailableSlotsFailure());
     }
