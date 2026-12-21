@@ -12,12 +12,17 @@ final class ServiceDetailsLoading extends ServiceDetailsState {
 }
 
 final class ServiceDetailsLoaded extends ServiceDetailsState {
-  const ServiceDetailsLoaded(this.service);
+  const ServiceDetailsLoaded(this.service, {this.savedAt});
 
   final Service service;
 
+  /// Set when the backend could not be reached: [service] then comes from
+  /// the copy kept on the device, and this is when the backend was last
+  /// asked.
+  final DateTime? savedAt;
+
   @override
-  List<Object?> get props => [service];
+  List<Object?> get props => [service, savedAt];
 }
 
 /// The id is unknown or the service can no longer be booked. A link can
