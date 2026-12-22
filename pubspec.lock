@@ -726,10 +726,10 @@ packages:
     dependency: "direct main"
     description:
       name: write_outbox
-      sha256: "90571d65c460bc3779b000269ac88add222e05c58a573ee5619deb0a3a4cba90"
+      sha256: "97912aab8c987768d97dc5cc8673eb0cfb80216553e727003a6fe0067fe9c2a0"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.2"
+    version: "0.5.0"
   xdg_directories:
     dependency: transitive
     description:

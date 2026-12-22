@@ -24,6 +24,24 @@ class _BrokenStore implements OutboxStore {
   Future<void> remove(String id) async {}
 }
 
+/// A store whose list cannot be read any more once [readable] is false,
+/// as when the file was damaged while the app was running.
+class _UnreadableAfterPut implements OutboxStore {
+  final _entries = InMemoryOutboxStore();
+  bool readable = true;
+
+  @override
+  Future<List<OutboxEntry>> loadAll() => readable
+      ? _entries.loadAll()
+      : Future.error(const FormatException('damaged'));
+
+  @override
+  Future<void> put(OutboxEntry entry) => _entries.put(entry);
+
+  @override
+  Future<void> remove(String id) => _entries.remove(id);
+}
+
 BookingRepositoryImpl _repositoryOn(
   BookingDataSource dataSource, {
   OutboxStore? store,
@@ -291,6 +309,72 @@ void main() {
       expect(await repository.sendUnsentCancellations(), 0);
       expect(await repository.sendUnsentCancellations(), 0);
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
+    test('tells how many are waiting: one when it is kept, none when it '
+        'was sent later', () async {
+      var now = DateTime(2026, 12, 7, 9);
+      repository = _repositoryOn(dataSource, now: () => now);
+      var online = false;
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+        if (!online) throw Exception('offline');
+      });
+      final counts = <int>[];
+      final subscription = repository.watchUnsentCancellations().listen(
+        counts.add,
+      );
+
+      await repository.cancel('bkg-7');
+      await pumpEventQueue();
+      // Kept and tried once without success: two changes, one number.
+      expect(counts, [1]);
+
+      online = true;
+      now = now.add(const Duration(minutes: 1));
+      await repository.sendUnsentCancellations();
+      await pumpEventQueue();
+      expect(counts, [1, 0]);
+
+      await subscription.cancel();
+    });
+
+    test('a cancellation that is sent at once is not told as waiting '
+        'afterwards', () async {
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {});
+      final counts = <int>[];
+      final subscription = repository.watchUnsentCancellations().listen(
+        counts.add,
+      );
+
+      await repository.cancel('bkg-7');
+      await pumpEventQueue();
+
+      expect(counts.last, 0);
+      await subscription.cancel();
+    });
+
+    test('a store that cannot be read puts no error on the stream', () async {
+      final store = _UnreadableAfterPut();
+      repository = _repositoryOn(dataSource, store: store);
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(Exception('offline'));
+      final errors = <Object>[];
+      final counts = <int>[];
+      final subscription = repository.watchUnsentCancellations().listen(
+        counts.add,
+        onError: errors.add,
+      );
+
+      store.readable = false;
+      await expectLater(
+        repository.cancel('bkg-7'),
+        throwsA(isA<BookingException>()),
+      );
+      await pumpEventQueue();
+
+      expect(errors, isEmpty);
+      expect(counts, isEmpty);
+      await subscription.cancel();
     });
 
     test('cancelling the same booking again while it waits does not queue '

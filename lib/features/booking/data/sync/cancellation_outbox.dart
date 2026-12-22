@@ -46,6 +46,14 @@ class CancellationOutbox {
   /// turn; nothing is thrown for it.
   Future<void> flush() => _outbox.flush();
 
+  /// How many cancellations are waiting, told again every time the outbox
+  /// changed: one was kept, sent or given up, or an attempt failed.
+  ///
+  /// Starts with the next change. Whoever needs the number right now asks
+  /// [pendingBookingIds].
+  Stream<int> get pendingCount =>
+      _outbox.changes.asyncMap((_) async => (await _outbox.pending()).length);
+
   /// Ids of the bookings whose cancellation is still waiting.
   Future<Set<String>> pendingBookingIds() async => {
     for (final entry in await _outbox.pending())

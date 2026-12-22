@@ -30,6 +30,20 @@ void _useDeviceLocale(WidgetTester tester, Locale locale) {
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
 }
 
+/// The steps the platform reports when the customer leaves the app.
+void _sendToBackground(WidgetTester tester) {
+  for (final AppLifecycleState state in [.inactive, .hidden, .paused]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
+/// The steps the platform reports when the customer returns to the app.
+void _bringBack(WidgetTester tester) {
+  for (final AppLifecycleState state in [.hidden, .inactive, .resumed]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
 void main() {
   tearDown(sl.reset);
 
@@ -65,6 +79,37 @@ void main() {
     await _pumpApp(tester, .prod);
 
     expect(find.byType(Banner), findsNothing);
+  });
+
+  testWidgets('tells main every time the app comes back to the foreground', (
+    tester,
+  ) async {
+    final config = _config(.prod);
+    configureDependencies(config);
+    var resumed = 0;
+    await tester.pumpWidget(
+      BookingApp(config: config, onResumed: () => resumed++),
+    );
+    await tester.pumpAndSettle();
+    expect(resumed, 0);
+
+    _sendToBackground(tester);
+    expect(resumed, 0);
+    _bringBack(tester);
+    expect(resumed, 1);
+
+    _sendToBackground(tester);
+    _bringBack(tester);
+    expect(resumed, 2);
+  });
+
+  testWidgets('works without anything to do on coming back', (tester) async {
+    await _pumpApp(tester, .prod);
+
+    _sendToBackground(tester);
+    _bringBack(tester);
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('follows a German device language', (tester) async {
