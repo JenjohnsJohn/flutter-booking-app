@@ -28,6 +28,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Auth, server-side search and paging | planned |
 | Cancelling without a connection: kept in an outbox, sent later | done |
 | Unsent cancellations survive a restart (outbox in a file) | done |
+| Unsent cancellations are sent when the app comes back to the foreground; the note follows the outbox | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -97,7 +98,7 @@ lib/
                        entities, repository
                        contract, GetAvailableSlots, BookSlot,
                        GetUpcomingBookings, CancelBooking, RescheduleBooking,
-                       SendUnsentCancellations
+                       SendUnsentCancellations, WatchUnsentCancellations
       data/            data source, repository implementation
         local/         the copies of the bookings and of the free times for
                        the time without a connection
@@ -283,6 +284,22 @@ language, add `app_<code>.arb`.
   attempts, spread out by exponential backoff, it is given up and the
   booking is listed again: visible and cancellable once more is better than
   hidden while the business still expects the customer.
+- **Coming back to the app sends what waited, and the note follows the
+  outbox, not the screen.** Until now cancellations were sent only when "My
+  bookings" was opened, and the screen counted them itself. Now `main` gives
+  the root widget a callback for "the app is in the foreground again"
+  (`AppLifecycleListener`), which sends what is due; the customer who went
+  to switch the Wi-Fi on comes back to the same screen and need not reload
+  it. The cubit of "My bookings" no longer has to be the one that sent
+  them: it listens to the number of waiting cancellations, which the
+  repository takes from the outbox's `changes` stream, and the note goes
+  away when the last one was delivered. While a booking is being cancelled
+  the cubit ignores that stream, because every cancellation sits in the
+  outbox for a moment before its request returns, and the note would
+  flash. Two things are left out on purpose: only the number follows the
+  stream, so a cancellation that was given up brings its booking back with
+  the next load, as before; and a retry that is not due yet is not forced,
+  the backoff of the outbox decides.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list
