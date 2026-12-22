@@ -14,6 +14,7 @@ import '../../features/booking/domain/usecases/get_available_slots.dart';
 import '../../features/booking/domain/usecases/get_upcoming_bookings.dart';
 import '../../features/booking/domain/usecases/reschedule_booking.dart';
 import '../../features/booking/domain/usecases/send_unsent_cancellations.dart';
+import '../../features/booking/domain/usecases/watch_unsent_cancellations.dart';
 import '../../features/booking/presentation/cubit/available_slots_cubit.dart';
 import '../../features/booking/presentation/cubit/confirm_booking_cubit.dart';
 import '../../features/booking/presentation/cubit/my_bookings_cubit.dart';
@@ -76,12 +77,13 @@ void configureDependencies(
     ..registerFactory(() => GetUpcomingBookings(sl(), sl()))
     ..registerFactory(() => CancelBooking(sl()))
     ..registerFactory(() => SendUnsentCancellations(sl()))
+    ..registerFactory(() => WatchUnsentCancellations(sl()))
     ..registerFactory(() => RescheduleBooking(sl()))
     // Presentation
     ..registerFactory(() => CatalogueCubit(sl()))
     ..registerFactory(() => ServiceDetailsCubit(sl()))
     ..registerFactory(() => AvailableSlotsCubit(sl()))
     ..registerFactory(() => ConfirmBookingCubit(sl()))
-    ..registerFactory(() => MyBookingsCubit(sl(), sl(), sl()))
+    ..registerFactory(() => MyBookingsCubit(sl(), sl(), sl(), sl()))
     ..registerFactory(() => RescheduleBookingCubit(sl(), sl(), sl()));
 }
