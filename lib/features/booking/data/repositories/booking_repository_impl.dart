@@ -191,6 +191,12 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
+  Stream<int> watchUnsentCancellations() => _cancellations.pendingCount
+      // The store could not be read. The next change tries again.
+      .handleError((Object _) {}, test: (error) => error is Exception)
+      .distinct();
+
+  @override
   Future<Booking> reschedule(String bookingId, DateTime start) async {
     try {
       final json = await _dataSource.rescheduleBooking(bookingId, start);
