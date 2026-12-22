@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/offline_note.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/service.dart';
 import '../cubit/catalogue_cubit.dart';
@@ -56,7 +57,7 @@ class CataloguePage extends StatelessWidget {
             Column(
               children: [
                 if (savedAt != null)
-                  _Saved(
+                  OfflineNote.withRetry(
                     text: l10n.catalogueSaved(savedAt, savedAt),
                     onRetry: context.read<CatalogueCubit>().load,
                   ),
@@ -143,54 +144,6 @@ class _SearchFieldState extends State<_SearchField> {
                   ),
             border: const OutlineInputBorder(),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Says above the list that it is the copy kept on the device, from when, and offers
-/// to ask the backend again. Information, not an error: the
-/// services are there.
-class _Saved extends StatelessWidget {
-  const _Saved({required this.text, required this.onRetry});
-
-  final String text;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const .fromLTRB(16, 12, 16, 0),
-        padding: const .fromLTRB(12, 12, 12, 4),
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          borderRadius: .circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: .end,
-          children: [
-            Row(
-              crossAxisAlignment: .start,
-              children: [
-                Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    text,
-                    style: TextStyle(color: colors.onSecondaryContainer),
-                  ),
-                ),
-              ],
-            ),
-            TextButton(
-              onPressed: onRetry,
-              child: Text(context.l10n.actionRetry),
-            ),
-          ],
         ),
       ),
     );
