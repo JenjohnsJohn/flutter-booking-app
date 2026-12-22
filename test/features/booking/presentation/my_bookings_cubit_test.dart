@@ -7,6 +7,7 @@ import 'package:booking_app/features/booking/domain/repositories/booking_reposit
 import 'package:booking_app/features/booking/domain/usecases/cancel_booking.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_upcoming_bookings.dart';
 import 'package:booking_app/features/booking/domain/usecases/send_unsent_cancellations.dart';
+import 'package:booking_app/features/booking/domain/usecases/watch_unsent_cancellations.dart';
 import 'package:booking_app/features/booking/presentation/cubit/my_bookings_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -17,6 +18,9 @@ class _MockCancelBooking extends Mock implements CancelBooking {}
 
 class _MockSendUnsentCancellations extends Mock
     implements SendUnsentCancellations {}
+
+class _MockWatchUnsentCancellations extends Mock
+    implements WatchUnsentCancellations {}
 
 final _wash = Booking(
   id: 'bkg-1',
@@ -37,11 +41,14 @@ void main() {
   late _MockGetUpcomingBookings getUpcomingBookings;
   late _MockCancelBooking cancelBooking;
   late _MockSendUnsentCancellations sendUnsentCancellations;
+  late _MockWatchUnsentCancellations watchUnsentCancellations;
+  late StreamController<int> unsentChanges;
 
   MyBookingsCubit build() => MyBookingsCubit(
     getUpcomingBookings,
     cancelBooking,
     sendUnsentCancellations,
+    watchUnsentCancellations,
   );
 
   setUpAll(() => registerFallbackValue(_wash));
@@ -55,6 +62,11 @@ void main() {
     when(() => cancelBooking(any()))
         .thenAnswer((_) async => CancelOutcome.confirmed);
     when(() => sendUnsentCancellations()).thenAnswer((_) async => 0);
+    watchUnsentCancellations = _MockWatchUnsentCancellations();
+    unsentChanges = StreamController<int>.broadcast();
+    addTearDown(unsentChanges.close);
+    when(() => watchUnsentCancellations())
+        .thenAnswer((_) => unsentChanges.stream);
   });
 
   test('starts in the loading state', () {
@@ -269,4 +281,97 @@ void main() {
     expect: () => const <MyBookingsState>[],
     verify: (_) => verifyNever(() => cancelBooking(any())),
   );
+
+  group('when cancellations are sent while the list is on screen', () {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    /// Lets the cubit hear what was added to [unsentChanges].
+    Future<void> delivered() => Future<void>.delayed(Duration.zero);
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'the number follows the outbox and nothing else changes',
+      build: build,
+      seed: () => MyBookingsLoaded(
+        [_bookings[1]],
+        unsentCancellations: 2,
+        savedAt: savedAt,
+        cancelProblem: CancelProblem.failed,
+      ),
+      act: (cubit) async {
+        unsentChanges.add(1);
+        await delivered();
+        unsentChanges.add(0);
+        await delivered();
+      },
+      expect: () => [
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 1,
+          savedAt: savedAt,
+          cancelProblem: CancelProblem.failed,
+        ),
+        MyBookingsLoaded(
+          [_bookings[1]],
+          savedAt: savedAt,
+          cancelProblem: CancelProblem.failed,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'the same number again changes nothing',
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 1),
+      act: (cubit) async {
+        unsentChanges.add(1);
+        await delivered();
+      },
+      expect: () => const <MyBookingsState>[],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a number that arrives before the list is loaded is left to load',
+      build: build,
+      act: (cubit) async {
+        unsentChanges.add(3);
+        await delivered();
+      },
+      expect: () => const <MyBookingsState>[],
+    );
+
+    test('a cancellation that goes through at once never shows as unsent, '
+        'although the outbox held it for a moment', () async {
+      final response = Completer<CancelOutcome>();
+      when(() => cancelBooking(any())).thenAnswer((_) => response.future);
+      final cubit = build()..emit(MyBookingsLoaded(_bookings));
+      final states = <MyBookingsState>[];
+      final subscription = cubit.stream.listen(states.add);
+
+      final cancelled = cubit.cancel(_wash);
+      // What the outbox says while the request is on its way, and after.
+      unsentChanges.add(1);
+      await delivered();
+      unsentChanges.add(0);
+      await delivered();
+      response.complete(CancelOutcome.confirmed);
+      await cancelled;
+      await delivered();
+
+      expect(states, [
+        MyBookingsLoaded(_bookings, cancellingId: 'bkg-1'),
+        MyBookingsLoaded([_bookings[1]]),
+      ]);
+      await subscription.cancel();
+      await cubit.close();
+    });
+
+    test('stops listening when it is closed', () async {
+      final cubit = build();
+      expect(unsentChanges.hasListener, isTrue);
+
+      await cubit.close();
+
+      expect(unsentChanges.hasListener, isFalse);
+    });
+  });
 }
