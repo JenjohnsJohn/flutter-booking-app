@@ -103,6 +103,16 @@ abstract interface class BookingRepository {
   /// Does not throw: whatever cannot be sent now stays where it is.
   Future<int> sendUnsentCancellations();
 
+  /// How many cancellations are waiting for a connection, told every time
+  /// that number changes, whoever changed it: a cancellation here, or
+  /// [sendUnsentCancellations] called from another screen or when the app
+  /// comes back to the foreground.
+  ///
+  /// Starts with the next change; [sendUnsentCancellations] returns the
+  /// number as it is now. Carries no errors: a number that cannot be read
+  /// is left out.
+  Stream<int> watchUnsentCancellations();
+
   /// Moves the booking with [bookingId] to [start] and returns it with its
   /// new time. The old time is given up only if the new one could be taken:
   /// when this throws, the booking is as it was.
