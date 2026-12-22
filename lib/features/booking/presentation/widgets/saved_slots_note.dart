@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/offline_note.dart';
 import '../../../../l10n/l10n.dart';
 
 /// Says above a list of free times that it is the copy kept on the device,
@@ -22,37 +23,9 @@ class SavedSlotsNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const .fromLTRB(16, 12, 16, 0),
-        padding: const .fromLTRB(12, 12, 12, 4),
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          borderRadius: .circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: .end,
-          children: [
-            Row(
-              crossAxisAlignment: .start,
-              children: [
-                Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.slotsSaved(savedAt, savedAt),
-                    style: TextStyle(color: colors.onSecondaryContainer),
-                  ),
-                ),
-              ],
-            ),
-            TextButton(onPressed: onRetry, child: Text(l10n.actionRetry)),
-          ],
-        ),
-      ),
+    return OfflineNote.withRetry(
+      text: context.l10n.slotsSaved(savedAt, savedAt),
+      onRetry: onRetry,
     );
   }
 }
