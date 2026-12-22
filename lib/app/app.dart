@@ -13,6 +13,7 @@ class BookingApp extends StatefulWidget {
   const BookingApp({
     required this.config,
     this.initialLocation = AppRoutes.catalogue,
+    this.onResumed,
     super.key,
   });
 
@@ -21,6 +22,11 @@ class BookingApp extends StatefulWidget {
   /// Where the app starts. Tests use it to open a screen the way a deep
   /// link would.
   final String initialLocation;
+
+  /// Called every time the app comes back to the foreground. `main` uses it
+  /// to send what waited for a connection: coming back to the app is the
+  /// moment the customer is most likely online again and looking.
+  final VoidCallback? onResumed;
 
   @override
   State<BookingApp> createState() => _BookingAppState();
@@ -34,8 +40,21 @@ class _BookingAppState extends State<BookingApp> {
     initialLocation: widget.initialLocation,
   );
 
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      // Read from the widget at the time of the call, so a rebuilt root
+      // widget is asked for its own callback.
+      onResume: () => widget.onResumed?.call(),
+    );
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _router.dispose();
     super.dispose();
   }
