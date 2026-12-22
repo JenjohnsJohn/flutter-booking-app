@@ -1,11 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/offline_note.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/booking.dart';
 import '../../domain/entities/upcoming_booking.dart';
 import '../../domain/usecases/cancel_booking.dart';
 import '../cubit/my_bookings_cubit.dart';
+
+/// Notes stand between list entries here, so they keep a gap on both sides.
+const EdgeInsets _noteMargin = .fromLTRB(16, 8, 16, 8);
 
 /// Lists the customer's upcoming bookings and lets them cancel or move one.
 class MyBookingsPage extends StatelessWidget {
@@ -79,16 +83,19 @@ class _BookingList extends StatelessWidget {
       children: [
         if (problem != null) _Problem(text: problem),
         if (state.savedAt case final savedAt?)
-          _Saved(
+          OfflineNote.withRetry(
             text: l10n.bookingsSaved(savedAt, savedAt),
-            retryLabel: l10n.actionRetry,
+            margin: _noteMargin,
             // Not while a cancellation runs: loading would drop its result.
             onRetry: state.cancellingId == null
                 ? context.read<MyBookingsCubit>().load
                 : null,
           ),
         if (state.unsentCancellations > 0)
-          _Unsent(text: l10n.cancellationsUnsent(state.unsentCancellations)),
+          OfflineNote(
+            text: l10n.cancellationsUnsent(state.unsentCancellations),
+            margin: _noteMargin,
+          ),
         for (final upcoming in state.bookings)
           _BookingTile(
             upcoming: upcoming,
@@ -203,93 +210,6 @@ class _Problem extends StatelessWidget {
           borderRadius: .circular(8),
         ),
         child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
-      ),
-    );
-  }
-}
-
-/// Says above the list that it is the copy kept on the device, from when,
-/// and offers to ask the backend again. Information, not an error: the
-/// bookings are there.
-class _Saved extends StatelessWidget {
-  const _Saved({
-    required this.text,
-    required this.retryLabel,
-    required this.onRetry,
-  });
-
-  final String text;
-  final String retryLabel;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const .fromLTRB(16, 8, 16, 8),
-        padding: const .fromLTRB(12, 12, 12, 4),
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          borderRadius: .circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: .end,
-          children: [
-            Row(
-              crossAxisAlignment: .start,
-              children: [
-                Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    text,
-                    style: TextStyle(color: colors.onSecondaryContainer),
-                  ),
-                ),
-              ],
-            ),
-            TextButton(onPressed: onRetry, child: Text(retryLabel)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Says above the list that cancellations made without a connection are
-/// kept and will be sent. Information, not an error.
-class _Unsent extends StatelessWidget {
-  const _Unsent({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const .fromLTRB(16, 8, 16, 8),
-        padding: const .all(12),
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          borderRadius: .circular(8),
-        ),
-        child: Row(
-          crossAxisAlignment: .start,
-          children: [
-            Icon(Icons.cloud_off, color: colors.onSecondaryContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(color: colors.onSecondaryContainer),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

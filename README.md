@@ -79,6 +79,8 @@ lib/
   main.dart            composition root: config, dependencies, runApp
   app/                 root widget, AppConfig and Flavor, themes
     router/            route locations and the go_router configuration
+    widgets/           widgets used by more than one feature: the note about
+                       reading from the device
   core/
     di/                service locator (get_it)
   l10n/                app_en.arb (template), app_de.arb, `context.l10n`
@@ -358,6 +360,15 @@ language, add `app_<code>.arb`.
   and writes wait for each other. That is a week of hourly times for a
   handful of services. Queries by day would be the reason to change it, and
   the screens do not ask for any.
+- **One note for everything that comes from the device.** The four "No
+  connection" notes and the one about unsent cancellations started as five
+  copies of the same box. They are one widget now, `OfflineNote`, in
+  `lib/app/widgets/` because both features use it. It takes the finished
+  sentence and, if the page can ask the backend again, a callback; a page
+  passes `null` to keep the button in place but locked while another request
+  runs. The note is a live region, so a screen reader says it once when it
+  appears, and its tests cover a 320-wide screen with text at twice the
+  size.
 - **A damaged outbox file must not lock the customer out.** A file that
   cannot be read is moved aside and a new one is started. The cancellations
   in it are lost, so their bookings are listed again and can be cancelled
