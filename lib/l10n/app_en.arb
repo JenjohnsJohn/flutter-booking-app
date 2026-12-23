@@ -256,7 +256,7 @@
   },
   "cancellationsUnsent": "{count, plural, =1{Cancelled. This will be sent as soon as you are online again.} other{{count} cancellations will be sent as soon as you are online again.}}",
   "@cancellationsUnsent": {
-    "description": "Shown above the list of appointments when cancellations were made without a connection. The appointments are already gone from the list; the app sends the cancellations later by itself.",
+    "description": "Shown above the list of appointments when cancellations were made without a connection. The appointments are already gone from the list; the app sends the cancellations later by itself. A retry button may follow.",
     "placeholders": {
       "count": {
         "type": "int",
