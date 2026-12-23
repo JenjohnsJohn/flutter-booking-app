@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/widgets/offline_note.dart';
+import '../../../../app/widgets/page_message.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/service.dart';
 import '../cubit/catalogue_cubit.dart';
@@ -47,7 +48,7 @@ class CataloguePage extends StatelessWidget {
           // about it sits above the list.
           CatalogueLoaded(:final services, savedAt: null)
               when services.isEmpty =>
-            _Message(text: l10n.catalogueEmpty),
+            PageMessage(text: l10n.catalogueEmpty),
           CatalogueLoaded(
             :final services,
             :final query,
@@ -56,39 +57,56 @@ class CataloguePage extends StatelessWidget {
           ) =>
             Column(
               children: [
-                if (savedAt != null)
-                  OfflineNote.withRetry(
-                    text: l10n.catalogueSaved(savedAt, savedAt),
-                    onRetry: context.read<CatalogueCubit>().load,
-                  ),
-                // An empty copy gets the note alone: whether there is
-                // nothing to book right now is not known.
-                if (services.isNotEmpty) ...[
+                // The search field stays in place. An empty copy has none:
+                // whether there is nothing to book right now is not known,
+                // so it gets the note alone.
+                if (services.isNotEmpty)
                   _SearchField(
                     onChanged: context.read<CatalogueCubit>().search,
                   ),
-                  Expanded(
-                    child: matches.isEmpty
-                        ? _Message(text: l10n.catalogueNoMatches(query.trim()))
-                        : ListView.separated(
-                            itemCount: matches.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (_, index) {
-                              final service = matches[index];
-                              return _ServiceTile(
-                                service: service,
-                                onTap: () => onServiceSelected(service),
-                              );
-                            },
+                Expanded(
+                  child: CustomScrollView(
+                    slivers: [
+                      // Part of the list, so it scrolls away with the
+                      // services: with large text on a small screen a note
+                      // that stayed in place would leave them no room.
+                      if (savedAt != null)
+                        SliverToBoxAdapter(
+                          child: OfflineNote.withRetry(
+                            text: l10n.catalogueSaved(savedAt, savedAt),
+                            margin: const .fromLTRB(16, 4, 16, 8),
+                            onRetry: context.read<CatalogueCubit>().load,
                           ),
+                        ),
+                      if (services.isNotEmpty && matches.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: PageMessage(
+                            text: l10n.catalogueNoMatches(query.trim()),
+                            scrolls: false,
+                          ),
+                        )
+                      else
+                        SliverList.separated(
+                          itemCount: matches.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, index) {
+                            final service = matches[index];
+                            return _ServiceTile(
+                              service: service,
+                              onTap: () => onServiceSelected(service),
+                            );
+                          },
+                        ),
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
-          CatalogueFailure() => _Message(
+          CatalogueFailure() => PageMessage(
             text: l10n.catalogueLoadFailed,
-            onRetry: context.read<CatalogueCubit>().load,
+            actionLabel: l10n.actionRetry,
+            onAction: context.read<CatalogueCubit>().load,
           ),
         },
       ),
@@ -166,35 +184,6 @@ class _ServiceTile extends StatelessWidget {
       trailing: Text(
         l10n.servicePrice(service.priceCents / 100),
         style: Theme.of(context).textTheme.titleMedium,
-      ),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({required this.text, this.onRetry});
-
-  final String text;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const .all(24),
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            Text(text, textAlign: .center),
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: onRetry,
-                child: Text(context.l10n.actionRetry),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
