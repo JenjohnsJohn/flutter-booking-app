@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/page_message.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/usecases/get_available_slots.dart';
@@ -39,13 +40,13 @@ class RescheduleBookingPage extends StatelessWidget {
           RescheduleBookingLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          RescheduleBookingLoadFailure() => _Message(
+          RescheduleBookingLoadFailure() => PageMessage(
             text: l10n.rescheduleLoadFailed,
             actionLabel: l10n.actionRetry,
             onAction: () =>
                 context.read<RescheduleBookingCubit>().load(bookingId),
           ),
-          RescheduleBookingNotFound() => _Message(
+          RescheduleBookingNotFound() => PageMessage(
             text: l10n.rescheduleNotPossible,
             actionLabel: l10n.bookingsTitle,
             onAction: onBackToBookings,
@@ -55,7 +56,7 @@ class RescheduleBookingPage extends StatelessWidget {
             onRetry: () =>
                 context.read<RescheduleBookingCubit>().load(bookingId),
           ),
-          RescheduleBookingDone(:final booking) => _Message(
+          RescheduleBookingDone(:final booking) => PageMessage(
             icon: Icons.check_circle_outline,
             text: l10n.rescheduleDone,
             detail: l10n.bookingWhen(booking.start, booking.start),
@@ -69,13 +70,44 @@ class RescheduleBookingPage extends StatelessWidget {
 }
 
 /// The booking as it is now, above the times it can be moved to.
-class _Picker extends StatelessWidget {
+///
+/// The booking, a problem and the note about a saved copy are the head of
+/// the list and scroll away with the times; only the progress bar stays in
+/// place. Because a problem is said at the top, the list goes back to the
+/// top when one comes up.
+class _Picker extends StatefulWidget {
   const _Picker({required this.state, required this.onRetry});
 
   final RescheduleBookingReady state;
 
   /// Loads the booking and the free times again.
   final VoidCallback onRetry;
+
+  @override
+  State<_Picker> createState() => _PickerState();
+}
+
+class _PickerState extends State<_Picker> {
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(_Picker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final problem = widget.state.problem;
+    if (problem != null && problem != oldWidget.state.problem) {
+      // After this build: moving the list tells the app bar, which may not
+      // be rebuilt while the page builds.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _askAndMove(BuildContext context, TimeSlot slot) async {
     // Read before the dialog opens: the list may be gone when it closes.
@@ -105,6 +137,7 @@ class _Picker extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final state = widget.state;
     final booking = state.upcoming.booking;
     final isMoving = state.movingTo != null;
     final problem = switch (state.problem) {
@@ -113,14 +146,9 @@ class _Picker extends StatelessWidget {
       .tooLate => l10n.rescheduleTooLate(RescheduleBooking.notice.inHours),
       .failed => l10n.rescheduleFailed,
     };
-    return Column(
+    final header = Column(
       crossAxisAlignment: .stretch,
       children: [
-        // Keeps its height, so the list does not jump when a move starts.
-        SizedBox(
-          height: 4,
-          child: isMoving ? const LinearProgressIndicator() : null,
-        ),
         Padding(
           padding: const .fromLTRB(16, 12, 16, 8),
           child: Column(
@@ -145,18 +173,32 @@ class _Picker extends StatelessWidget {
           SavedSlotsNote(
             savedAt: savedAt,
             // Not while a move runs: loading would drop its result.
-            onRetry: isMoving ? null : onRetry,
+            onRetry: isMoving ? null : widget.onRetry,
           ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: .stretch,
+      children: [
+        // Keeps its height, so the list does not jump when a move starts.
+        SizedBox(
+          height: 4,
+          child: isMoving ? const LinearProgressIndicator() : null,
+        ),
         Expanded(
-          child: state.slots.isEmpty
-              ? _Message(text: l10n.slotsEmpty(GetAvailableSlots.windowDays))
-              : SlotList(
-                  slots: state.slots,
-                  // One move at a time.
-                  onSlotSelected: isMoving
-                      ? null
-                      : (slot) => _askAndMove(context, slot),
-                ),
+          child: SlotList(
+            controller: _scroll,
+            slots: state.slots,
+            // One move at a time.
+            onSlotSelected: isMoving
+                ? null
+                : (slot) => _askAndMove(context, slot),
+            header: header,
+            empty: PageMessage(
+              text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
+              scrolls: false,
+            ),
+          ),
         ),
       ],
     );
@@ -182,54 +224,6 @@ class _Problem extends StatelessWidget {
           borderRadius: .circular(8),
         ),
         child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
-      ),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({
-    required this.text,
-    this.icon,
-    this.detail,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  final String text;
-  final IconData? icon;
-  final String? detail;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const .all(24),
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            if (icon case final icon?) ...[
-              Icon(icon, size: 48, color: theme.colorScheme.primary),
-              const SizedBox(height: 16),
-            ],
-            Text(text, textAlign: .center),
-            if (detail case final detail?) ...[
-              const SizedBox(height: 8),
-              Text(
-                detail,
-                textAlign: .center,
-                style: theme.textTheme.titleMedium,
-              ),
-            ],
-            if (actionLabel case final label?) ...[
-              const SizedBox(height: 16),
-              FilledButton(onPressed: onAction, child: Text(label)),
-            ],
-          ],
-        ),
       ),
     );
   }
