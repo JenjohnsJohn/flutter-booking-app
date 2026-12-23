@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
@@ -286,5 +288,69 @@ void main() {
       find.widgetWithText(FilledButton, 'Buchung verlegen'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('goes back to the top when a move did not go through', (
+    tester,
+  ) async {
+    // Two days of times: more than a screen holds.
+    final many = [
+      for (var i = 0; i < 40; i++)
+        TimeSlot(
+          start: DateTime(2026, 12, 9, 8).add(Duration(minutes: 30 * i)),
+        ),
+    ];
+    final states = StreamController<RescheduleBookingState>();
+    addTearDown(states.close);
+    whenListen(cubit, states.stream, initialState: _ready(slots: many));
+    await tester.pumpWidget(
+      localizedApp(
+        home: BlocProvider<RescheduleBookingCubit>.value(
+          value: cubit,
+          child: RescheduleBookingPage(
+            bookingId: 'bkg-1',
+            onDone: () {},
+            onBackToBookings: () {},
+          ),
+        ),
+      ),
+    );
+    // Far down the list, the booking is out of sight.
+    final list = tester.state<ScrollableState>(find.byType(Scrollable));
+    list.position.jumpTo(list.position.maxScrollExtent);
+    await tester.pump();
+    expect(find.text('Wash'), findsNothing);
+
+    states.add(_ready(slots: many, problem: RescheduleProblem.slotUnavailable));
+    await tester.pumpAndSettle();
+
+    expect(list.position.pixels, 0);
+    expect(
+      find.text('That time is no longer available. Please choose another one.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the booking and the note scroll away with the times', (
+    tester,
+  ) async {
+    final many = [
+      for (var i = 0; i < 40; i++)
+        TimeSlot(
+          start: DateTime(2026, 12, 9, 8).add(Duration(minutes: 30 * i)),
+        ),
+    ];
+    await pumpPage(
+      tester,
+      _ready(slots: many, slotsSavedAt: DateTime(2026, 12, 7, 18, 5)),
+    );
+    expect(find.text('Wash'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+
+    await tester.drag(find.byType(Scrollable), const Offset(0, -3000));
+    await tester.pump();
+
+    expect(find.text('Wash'), findsNothing);
+    expect(find.text('Try again'), findsNothing);
   });
 }

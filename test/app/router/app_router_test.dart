@@ -4,6 +4,7 @@ import 'package:booking_app/app/router/app_routes.dart';
 import 'package:booking_app/core/di/service_locator.dart';
 import 'package:booking_app/features/booking/domain/usecases/book_slot.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_available_slots.dart';
+import 'package:booking_app/features/booking/presentation/widgets/slot_list.dart';
 import 'package:booking_app/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,7 +30,7 @@ Future<void> _pumpApp(
 /// they identify the slot, so the test does not need to know the schedule.
 String _firstTimeOnScreen(WidgetTester tester) {
   final texts = tester.widgetList<Text>(
-    find.descendant(of: find.byType(ListView), matching: find.byType(Text)),
+    find.descendant(of: find.byType(SlotList), matching: find.byType(Text)),
   );
   return texts.take(2).map((text) => text.data).join(' ');
 }
@@ -150,7 +151,7 @@ void main() {
       initialLocation: AppRoutes.availableSlots('svc-interior'),
     );
     // The last time in the list is days ahead, so it can still be cancelled.
-    await tester.drag(find.byType(ListView), const Offset(0, -5000));
+    await tester.drag(find.byType(SlotList), const Offset(0, -5000));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(ListTile).last);
     await tester.pumpAndSettle();

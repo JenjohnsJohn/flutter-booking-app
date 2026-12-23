@@ -33,7 +33,8 @@ status table below is kept honest: only ticked items are in the repository.
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
-| Accessibility pass | planned |
+| Accessibility: tap targets, labels, contrast and large text checked by tests on every screen | done |
+| Accessibility: a walk through the app with TalkBack and VoiceOver | planned |
 
 ## Run it
 
@@ -81,7 +82,8 @@ lib/
   app/                 root widget, AppConfig and Flavor, themes
     router/            route locations and the go_router configuration
     widgets/           widgets used by more than one feature: the note about
-                       reading from the device
+                       reading from the device, the message in the middle of
+                       a page
   core/
     di/                service locator (get_it)
   l10n/                app_en.arb (template), app_de.arb, `context.l10n`
@@ -182,6 +184,42 @@ language, add `app_<code>.arb`.
 - Service names come from the backend and are shown as delivered.
 - Any other device language gets English (`preferred-supported-locales` in
   [`l10n.yaml`](l10n.yaml)).
+
+## Accessibility
+
+[`test/accessibility/`](test/accessibility/accessibility_test.dart) pumps
+every screen in the states a customer can meet (25 of them: loaded, empty,
+failed, reading a saved copy, after an action) and checks each one
+
+- against the guidelines that `flutter_test` ships: tap targets of at least
+  48 x 48 (Android) and 44 x 44 (iOS), a label on everything that can be
+  tapped, and text contrast of at least 4.5:1 (3:1 for large text) - in
+  English and German, with the light and the dark theme;
+- on a 320 x 568 screen with the text twice as large, where nothing may
+  overflow.
+
+The first run of the large-text check failed on nine of the 25: a note
+above a list took the room of the list, and a message in the middle of a
+page was cut off. What changed:
+
+- What a page says above a list (the note about a saved copy, the booking
+  that is being moved, a problem) is now the head of the list and scrolls
+  away with it. The search field of the catalogue stays in place.
+- A message in the middle of a page is one widget, `PageMessage`, and
+  scrolls when it is taller than its space. It replaced five private copies.
+- Because a problem with a move is said at the top of that list, the list
+  goes back to the top when one comes up.
+- The icon above such a message only repeats the sentence and is hidden
+  from screen readers.
+
+As before, the heading of a day in the list of times is marked as a heading,
+and notes and problems are live regions, so a screen reader says them once
+when they appear.
+
+Not covered by these tests: the two confirmation dialogs, the order in which
+a screen reader walks through a page, and whether a label makes sense to
+somebody who only hears it. That needs a person with TalkBack and VoiceOver
+and has not been done yet.
 
 ## Decisions so far
 

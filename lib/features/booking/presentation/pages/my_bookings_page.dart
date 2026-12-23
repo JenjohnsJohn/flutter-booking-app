@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/widgets/offline_note.dart';
+import '../../../../app/widgets/page_message.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/booking.dart';
 import '../../domain/entities/upcoming_booking.dart';
@@ -44,7 +45,7 @@ class MyBookingsPage extends StatelessWidget {
             savedAt: null,
           )
               when bookings.isEmpty =>
-            _Message(
+            PageMessage(
               text: l10n.bookingsEmpty,
               actionLabel: l10n.actionBrowseServices,
               onAction: onBrowseServices,
@@ -53,7 +54,7 @@ class MyBookingsPage extends StatelessWidget {
             state: state,
             onReschedule: onReschedule,
           ),
-          MyBookingsFailure() => _Message(
+          MyBookingsFailure() => PageMessage(
             text: l10n.bookingsLoadFailed,
             actionLabel: l10n.actionRetry,
             onAction: context.read<MyBookingsCubit>().load,
@@ -210,35 +211,6 @@ class _Problem extends StatelessWidget {
           borderRadius: .circular(8),
         ),
         child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
-      ),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({
-    required this.text,
-    required this.actionLabel,
-    required this.onAction,
-  });
-
-  final String text;
-  final String actionLabel;
-  final VoidCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const .all(24),
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            Text(text, textAlign: .center),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: onAction, child: Text(actionLabel)),
-          ],
-        ),
       ),
     );
   }

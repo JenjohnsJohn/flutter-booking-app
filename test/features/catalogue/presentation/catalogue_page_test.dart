@@ -306,4 +306,27 @@ void main() {
     );
     expect(find.text('Erneut versuchen'), findsOneWidget);
   });
+
+  testWidgets('the note about a saved copy scrolls away, the search field '
+      'stays', (tester) async {
+    await pumpPage(
+      tester,
+      CatalogueLoaded([
+        for (var i = 0; i < 30; i++)
+          Service(
+            id: 'svc-$i',
+            name: 'Service $i',
+            duration: const Duration(minutes: 30),
+            priceCents: 1000,
+          ),
+      ], savedAt: DateTime(2026, 12, 7, 18, 5)),
+    );
+    expect(find.text('Try again'), findsOneWidget);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+    await tester.pump();
+
+    expect(find.text('Try again'), findsNothing);
+    expect(find.byType(TextField).hitTestable(), findsOneWidget);
+  });
 }

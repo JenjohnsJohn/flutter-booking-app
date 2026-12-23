@@ -32,7 +32,9 @@ class ConfirmBookingPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.confirmBookingTitle)),
       body: Center(
-        child: Padding(
+        // In the middle while it fits; with large text on a small screen it
+        // scrolls instead of being cut off.
+        child: SingleChildScrollView(
           padding: const .all(24),
           child: BlocBuilder<ConfirmBookingCubit, ConfirmBookingState>(
             builder: (context, state) => switch (state) {
@@ -137,7 +139,10 @@ class _Outcome extends StatelessWidget {
     return Column(
       mainAxisSize: .min,
       children: [
-        Icon(icon, size: 48, color: theme.colorScheme.primary),
+        // Decoration: the sentence below says the same.
+        ExcludeSemantics(
+          child: Icon(icon, size: 48, color: theme.colorScheme.primary),
+        ),
         const SizedBox(height: 16),
         Text(message, textAlign: .center, style: theme.textTheme.titleMedium),
         if (start case final start?) ...[
