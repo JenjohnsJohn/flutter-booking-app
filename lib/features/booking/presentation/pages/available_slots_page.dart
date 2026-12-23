@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/page_message.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/usecases/get_available_slots.dart';
@@ -31,57 +32,28 @@ class AvailableSlotsPage extends StatelessWidget {
           AvailableSlotsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          AvailableSlotsLoaded(:final slots, :final savedAt) => Column(
-            crossAxisAlignment: .stretch,
-            children: [
-              if (savedAt != null)
-                SavedSlotsNote(
-                  savedAt: savedAt,
-                  onRetry: () =>
-                      context.read<AvailableSlotsCubit>().load(serviceId),
-                ),
-              Expanded(
-                child: slots.isEmpty
-                    ? _Message(
-                        text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
-                      )
-                    : SlotList(slots: slots, onSlotSelected: onSlotSelected),
-              ),
-            ],
+          AvailableSlotsLoaded(:final slots, :final savedAt) => SlotList(
+            slots: slots,
+            onSlotSelected: onSlotSelected,
+            // Part of the list, so it scrolls away with the times.
+            header: savedAt == null
+                ? null
+                : SavedSlotsNote(
+                    savedAt: savedAt,
+                    onRetry: () =>
+                        context.read<AvailableSlotsCubit>().load(serviceId),
+                  ),
+            empty: PageMessage(
+              text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
+              scrolls: false,
+            ),
           ),
-          AvailableSlotsFailure() => _Message(
+          AvailableSlotsFailure() => PageMessage(
             text: l10n.slotsLoadFailed,
             actionLabel: l10n.actionRetry,
             onAction: () => context.read<AvailableSlotsCubit>().load(serviceId),
           ),
         },
-      ),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({required this.text, this.actionLabel, this.onAction});
-
-  final String text;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const .all(24),
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            Text(text, textAlign: .center),
-            if (actionLabel case final label?) ...[
-              const SizedBox(height: 16),
-              FilledButton(onPressed: onAction, child: Text(label)),
-            ],
-          ],
-        ),
       ),
     );
   }
