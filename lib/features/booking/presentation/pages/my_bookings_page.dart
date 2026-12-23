@@ -57,7 +57,8 @@ class MyBookingsPage extends StatelessWidget {
           MyBookingsFailure() => PageMessage(
             text: l10n.bookingsLoadFailed,
             actionLabel: l10n.actionRetry,
-            onAction: context.read<MyBookingsCubit>().load,
+            onAction: () =>
+                context.read<MyBookingsCubit>().load(retryNow: true),
           ),
         },
       ),
@@ -88,21 +89,33 @@ class _BookingList extends StatelessWidget {
             text: l10n.bookingsSaved(savedAt, savedAt),
             margin: _noteMargin,
             // Not while a cancellation runs: loading would drop its result.
-            onRetry: state.cancellingId == null
-                ? context.read<MyBookingsCubit>().load
-                : null,
+            onRetry: state.isBusy
+                ? null
+                : () => context.read<MyBookingsCubit>().load(retryNow: true),
           ),
         if (state.unsentCancellations > 0)
-          OfflineNote(
-            text: l10n.cancellationsUnsent(state.unsentCancellations),
-            margin: _noteMargin,
-          ),
+          // With a saved copy the note above already has "Try again", and
+          // loading sends the cancellations first. Two buttons with the
+          // same label would leave the customer guessing which to press.
+          if (state.savedAt == null)
+            OfflineNote.withRetry(
+              text: l10n.cancellationsUnsent(state.unsentCancellations),
+              margin: _noteMargin,
+              onRetry: state.isBusy
+                  ? null
+                  : context.read<MyBookingsCubit>().sendUnsent,
+            )
+          else
+            OfflineNote(
+              text: l10n.cancellationsUnsent(state.unsentCancellations),
+              margin: _noteMargin,
+            ),
         for (final upcoming in state.bookings)
           _BookingTile(
             upcoming: upcoming,
             isCancelling: upcoming.booking.id == state.cancellingId,
             // One cancellation at a time, and nothing else meanwhile.
-            isLocked: state.cancellingId != null,
+            isLocked: state.isBusy,
             onReschedule: () => onReschedule(upcoming.booking),
           ),
       ],
