@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/confirm_dialog.dart';
 import '../../../../app/widgets/page_message.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/time_slot.dart';
@@ -113,24 +114,14 @@ class _PickerState extends State<_Picker> {
     // Read before the dialog opens: the list may be gone when it closes.
     final cubit = context.read<RescheduleBookingCubit>();
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.rescheduleQuestion),
-        content: Text(l10n.bookingWhen(slot.start, slot.start)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.actionKeepTime),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.actionMoveBooking),
-          ),
-        ],
-      ),
+    final confirmed = await askToConfirm(
+      context,
+      question: l10n.rescheduleQuestion,
+      detail: l10n.bookingWhen(slot.start, slot.start),
+      confirmLabel: l10n.actionMoveBooking,
+      cancelLabel: l10n.actionKeepTime,
     );
-    if (confirmed ?? false) await cubit.reschedule(slot);
+    if (confirmed) await cubit.reschedule(slot);
   }
 
   @override
