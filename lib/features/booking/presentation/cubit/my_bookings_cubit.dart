@@ -32,25 +32,59 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// are sent while the list is on screen, for example because the app
   /// came back to the foreground.
   ///
-  /// Only the number changes. While the list loads or a booking is being
-  /// cancelled the number is left alone: [load] and [cancel] set it
-  /// themselves when they finish, and a cancellation that goes through at
-  /// once would otherwise show "1 not sent yet" for a moment.
+  /// While the list loads, a booking is being cancelled or [sendUnsent]
+  /// runs, the number is left alone: they set it themselves when they
+  /// finish, and a cancellation that goes through at once would otherwise
+  /// show "1 not sent yet" for a moment.
+  ///
+  /// A number that went down is followed by [_reloadQuietly]: the
+  /// cancellation was sent or given up, and only the backend knows which.
   void _onUnsentChanged(int count) {
     final current = state;
     if (current is! MyBookingsLoaded ||
         current.cancellingId != null ||
+        current.isSendingUnsent ||
         current.unsentCancellations == count) {
       return;
     }
-    emit(
-      MyBookingsLoaded(
-        current.bookings,
-        unsentCancellations: count,
-        savedAt: current.savedAt,
-        cancelProblem: current.cancelProblem,
-      ),
+    final shown = MyBookingsLoaded(
+      current.bookings,
+      unsentCancellations: count,
+      savedAt: current.savedAt,
+      cancelProblem: current.cancelProblem,
     );
+    emit(shown);
+    if (count < current.unsentCancellations) unawaited(_reloadQuietly(shown));
+  }
+
+  /// Loads the bookings again without the progress indicator, after the
+  /// number of waiting cancellations went down while [shown] was on
+  /// screen.
+  ///
+  /// A cancellation leaves the outbox in two ways. It was sent: then the
+  /// list is right already, and the reload only costs a request. Or it was
+  /// given up: then its booking exists again and has to come back, which
+  /// the number alone cannot do. A reload also replaces a saved copy with
+  /// the real list when the connection is back.
+  ///
+  /// The result is dropped when anything else happened meanwhile: a
+  /// cancellation that started while the request was out would be undone
+  /// by a list from before it. When the reload fails the list stays.
+  Future<void> _reloadQuietly(MyBookingsLoaded shown) async {
+    try {
+      final upcoming = await _getUpcomingBookings();
+      if (isClosed || !identical(state, shown)) return;
+      emit(
+        MyBookingsLoaded(
+          upcoming.bookings,
+          unsentCancellations: shown.unsentCancellations,
+          savedAt: upcoming.savedAt,
+          cancelProblem: shown.cancelProblem,
+        ),
+      );
+    } on BookingException {
+      // What is on screen is still the best there is.
+    }
   }
 
   @override
@@ -64,10 +98,14 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   ///
   /// Without a connection the bookings are the ones kept on the device,
   /// and [MyBookingsLoaded.savedAt] is set.
-  Future<void> load() async {
+  ///
+  /// [retryNow] is for a tap on "Try again": cancellations that failed a
+  /// moment ago and would wait for their next turn are tried as well.
+  /// Opening the screen does not pass it.
+  Future<void> load({bool retryNow = false}) async {
     emit(const MyBookingsLoading());
     try {
-      final unsent = await _sendUnsentCancellations();
+      final unsent = await _sendUnsentCancellations(retryNow: retryNow);
       final upcoming = await _getUpcomingBookings();
       emit(
         MyBookingsLoaded(
@@ -81,16 +119,75 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     }
   }
 
+  /// Tries to send the waiting cancellations now, for a tap on "Try again"
+  /// in the note about them. The list stays on screen meanwhile, with
+  /// [MyBookingsLoaded.isSendingUnsent] set.
+  ///
+  /// The waiting time after a failed attempt is skipped, as when the app
+  /// comes back to the foreground, and with the same limit.
+  ///
+  /// When fewer are waiting afterwards the bookings are loaded again, for
+  /// the reason given at [_reloadQuietly]. When nothing got through, only
+  /// the flag is taken back.
+  ///
+  /// Does nothing when nothing is waiting, while a booking is being
+  /// cancelled, or while an earlier call is still running.
+  Future<void> sendUnsent() async {
+    final current = state;
+    if (current is! MyBookingsLoaded ||
+        current.unsentCancellations == 0 ||
+        current.cancellingId != null ||
+        current.isSendingUnsent) {
+      return;
+    }
+    final sending = MyBookingsLoaded(
+      current.bookings,
+      unsentCancellations: current.unsentCancellations,
+      savedAt: current.savedAt,
+      cancelProblem: current.cancelProblem,
+      isSendingUnsent: true,
+    );
+    emit(sending);
+    final unsent = await _sendUnsentCancellations(retryNow: true);
+    // A reload from the note above the list has taken over.
+    if (isClosed || !identical(state, sending)) return;
+
+    var bookings = current.bookings;
+    var savedAt = current.savedAt;
+    if (unsent < current.unsentCancellations) {
+      try {
+        final upcoming = await _getUpcomingBookings();
+        if (isClosed || !identical(state, sending)) return;
+        bookings = upcoming.bookings;
+        savedAt = upcoming.savedAt;
+      } on BookingException {
+        if (isClosed || !identical(state, sending)) return;
+      }
+    }
+    emit(
+      MyBookingsLoaded(
+        bookings,
+        unsentCancellations: unsent,
+        savedAt: savedAt,
+        cancelProblem: current.cancelProblem,
+      ),
+    );
+  }
+
   /// Cancels [booking] and takes it off the list.
   ///
   /// Without a connection the booking leaves the list all the same and is
   /// counted in [MyBookingsLoaded.unsentCancellations] until it was sent.
   ///
-  /// Does nothing while another cancellation is running. When it fails the
-  /// list stays as it is and the state says why.
+  /// Does nothing while another cancellation is running or [sendUnsent]
+  /// is. When it fails the list stays as it is and the state says why.
   Future<void> cancel(Booking booking) async {
     final current = state;
-    if (current is! MyBookingsLoaded || current.cancellingId != null) return;
+    if (current is! MyBookingsLoaded ||
+        current.cancellingId != null ||
+        current.isSendingUnsent) {
+      return;
+    }
 
     final bookings = current.bookings;
     final unsent = current.unsentCancellations;
