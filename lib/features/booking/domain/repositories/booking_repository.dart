@@ -100,8 +100,14 @@ abstract interface class BookingRepository {
   /// Tries to send the cancellations that are waiting for a connection and
   /// returns how many are still waiting afterwards.
   ///
+  /// A cancellation that failed is not tried again at once but after a
+  /// waiting time that grows with every failure. [retryNow] asks to skip
+  /// that time, for the moment the customer comes back to the app and may
+  /// just have switched the connection on. The repository may still decide
+  /// against it when it was asked a moment ago.
+  ///
   /// Does not throw: whatever cannot be sent now stays where it is.
-  Future<int> sendUnsentCancellations();
+  Future<int> sendUnsentCancellations({bool retryNow = false});
 
   /// How many cancellations are waiting for a connection, told every time
   /// that number changes, whoever changed it: a cancellation here, or
