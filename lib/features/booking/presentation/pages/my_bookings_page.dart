@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/widgets/confirm_dialog.dart';
 import '../../../../app/widgets/offline_note.dart';
 import '../../../../app/widgets/page_message.dart';
+import '../../../../app/widgets/problem_note.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/booking.dart';
 import '../../domain/entities/upcoming_booking.dart';
@@ -84,7 +85,7 @@ class _BookingList extends StatelessWidget {
     return ListView(
       padding: const .symmetric(vertical: 8),
       children: [
-        if (problem != null) _Problem(text: problem),
+        if (problem != null) ProblemNote(text: problem),
         if (state.savedAt case final savedAt?)
           OfflineNote.withRetry(
             text: l10n.bookingsSaved(savedAt, savedAt),
@@ -192,30 +193,6 @@ class _BookingTile extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Says above the list why the last cancellation did not go through.
-class _Problem extends StatelessWidget {
-  const _Problem({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const .fromLTRB(16, 8, 16, 8),
-        padding: const .all(12),
-        decoration: BoxDecoration(
-          color: colors.errorContainer,
-          borderRadius: .circular(8),
-        ),
-        child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
-      ),
     );
   }
 }
