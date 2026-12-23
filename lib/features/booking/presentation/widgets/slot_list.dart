@@ -5,10 +5,17 @@ import '../../domain/entities/time_slot.dart';
 
 /// A scrolling list of free times, with a heading above the first time of
 /// each day.
+///
+/// What a page says above the times goes into [header] and scrolls away
+/// with them. A header that stayed in place would leave no room for the
+/// times on a small screen with large text.
 class SlotList extends StatelessWidget {
   const SlotList({
     required this.slots,
     required this.onSlotSelected,
+    this.header,
+    this.empty,
+    this.controller,
     super.key,
   });
 
@@ -19,42 +26,66 @@ class SlotList extends StatelessWidget {
   /// example while a request is running.
   final ValueChanged<TimeSlot>? onSlotSelected;
 
+  /// Shown above the first day, as part of what scrolls.
+  final Widget? header;
+
+  /// Shown below [header] when there are no [slots], in the middle of the
+  /// space that is left.
+  final Widget? empty;
+
+  /// For a page that has to bring the top of the list back into view.
+  final ScrollController? controller;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final onSlotSelected = this.onSlotSelected;
-    return ListView.builder(
-      padding: const .symmetric(vertical: 8),
-      itemCount: slots.length,
-      itemBuilder: (context, index) {
-        final slot = slots[index];
-        final startsNewDay =
-            index == 0 || !_isSameDay(slots[index - 1].start, slot.start);
-        return Column(
-          crossAxisAlignment: .start,
-          children: [
-            if (startsNewDay)
-              Padding(
-                padding: const .fromLTRB(16, 16, 16, 4),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.slotDay(slot.start),
-                    style: textTheme.titleMedium,
-                  ),
-                ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.schedule),
-              title: Text(l10n.slotTime(slot.start)),
-              trailing: const Icon(Icons.chevron_right),
-              enabled: onSlotSelected != null,
-              onTap: onSlotSelected == null ? null : () => onSlotSelected(slot),
+    return CustomScrollView(
+      controller: controller,
+      slivers: [
+        if (header case final header?) SliverToBoxAdapter(child: header),
+        if (slots.isEmpty)
+          SliverFillRemaining(hasScrollBody: false, child: empty)
+        else
+          SliverPadding(
+            padding: const .symmetric(vertical: 8),
+            sliver: SliverList.builder(
+              itemCount: slots.length,
+              itemBuilder: (context, index) {
+                final slot = slots[index];
+                final startsNewDay =
+                    index == 0 ||
+                    !_isSameDay(slots[index - 1].start, slot.start);
+                return Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    if (startsNewDay)
+                      Padding(
+                        padding: const .fromLTRB(16, 16, 16, 4),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            l10n.slotDay(slot.start),
+                            style: textTheme.titleMedium,
+                          ),
+                        ),
+                      ),
+                    ListTile(
+                      leading: const Icon(Icons.schedule),
+                      title: Text(l10n.slotTime(slot.start)),
+                      trailing: const Icon(Icons.chevron_right),
+                      enabled: onSlotSelected != null,
+                      onTap: onSlotSelected == null
+                          ? null
+                          : () => onSlotSelected(slot),
+                    ),
+                  ],
+                );
+              },
             ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 
