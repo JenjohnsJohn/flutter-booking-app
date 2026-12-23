@@ -311,6 +311,25 @@ void main() {
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
     });
 
+    test('is sent before its retry is due when asked to retry now', () async {
+      final now = DateTime(2026, 12, 7, 9);
+      repository = _repositoryOn(dataSource, now: () => now);
+      var online = false;
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+        if (!online) throw Exception('offline');
+      });
+      await repository.cancel('bkg-7');
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+
+      // The connection is back, but the clock has not moved.
+      online = true;
+      expect(await repository.sendUnsentCancellations(), 1);
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+
+      expect(await repository.sendUnsentCancellations(retryNow: true), 0);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
     test('tells how many are waiting: one when it is kept, none when it '
         'was sent later', () async {
       var now = DateTime(2026, 12, 7, 9);

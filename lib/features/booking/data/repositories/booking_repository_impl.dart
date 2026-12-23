@@ -179,9 +179,9 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<int> sendUnsentCancellations() async {
+  Future<int> sendUnsentCancellations({bool retryNow = false}) async {
     try {
-      await _cancellations.flush();
+      await _cancellations.flush(retryNow: retryNow);
       return (await _cancellations.pendingBookingIds()).length;
     } on Exception {
       // The store could not be read. Nothing can be said or sent now; the

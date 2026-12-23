@@ -17,7 +17,8 @@ class CancellationOutbox {
     BookingDataSource dataSource, {
     required OutboxStore store,
     DateTime Function() now = DateTime.now,
-  }) : _outbox = Outbox(
+  }) : _now = now,
+       _outbox = Outbox(
          store: store,
          send: (entry) => _send(dataSource, entry),
          maxAttempts: maxAttempts,
@@ -29,10 +30,20 @@ class CancellationOutbox {
   /// hidden for good while the business still expects the customer.
   static const int maxAttempts = 20;
 
+  /// The shortest time between two flushes that skip the waiting times.
+  ///
+  /// Every attempt counts towards [maxAttempts], an early one too. Without
+  /// this limit a customer who keeps switching between apps while there is
+  /// no connection would use the attempts up within minutes, and the
+  /// cancellation would be given up long before the connection is back.
+  static const Duration retryNowEvery = Duration(minutes: 1);
+
   static const String _type = 'booking.cancel';
   static const String _bookingId = 'booking_id';
 
   final Outbox _outbox;
+  final DateTime Function() _now;
+  DateTime? _lastRetryNow;
 
   /// Keeps the cancellation of the booking with [bookingId] for delivery.
   Future<void> add(String bookingId) => _outbox.add(
@@ -44,7 +55,27 @@ class CancellationOutbox {
 
   /// Tries to deliver what is due. A failed attempt waits for its next
   /// turn; nothing is thrown for it.
-  Future<void> flush() => _outbox.flush();
+  ///
+  /// With [retryNow] the cancellations whose waiting time after a failed
+  /// attempt is not over are tried as well. For the moment there is a
+  /// reason to think a request gets through now, such as the customer
+  /// coming back to the app. Not more often than every [retryNowEvery]: in
+  /// between, a flush with [retryNow] is an ordinary one.
+  Future<void> flush({bool retryNow = false}) =>
+      _outbox.flush(retryNow: retryNow && _mayRetryNow());
+
+  bool _mayRetryNow() {
+    final now = _now();
+    final last = _lastRetryNow;
+    // A clock that was set back must not lock early attempts out.
+    if (last != null &&
+        !now.isBefore(last) &&
+        now.difference(last) < retryNowEvery) {
+      return false;
+    }
+    _lastRetryNow = now;
+    return true;
+  }
 
   /// How many cancellations are waiting, told again every time the outbox
   /// changed: one was kept, sent or given up, or an attempt failed.

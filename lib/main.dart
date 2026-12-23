@@ -32,7 +32,9 @@ Future<void> main() async {
       config: config,
       // Does not throw, and nobody waits for it: a screen that shows the
       // number of unsent cancellations hears about the result by itself.
-      onResumed: () => unawaited(sl<SendUnsentCancellations>()()),
+      // The customer may have left to switch the connection on, so a
+      // cancellation that failed a moment ago does not wait for its turn.
+      onResumed: () => unawaited(sl<SendUnsentCancellations>()(retryNow: true)),
     ),
   );
 }
