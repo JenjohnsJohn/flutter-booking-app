@@ -174,6 +174,78 @@ void main() {
     expect(find.text('You have no upcoming bookings.'), findsNothing);
   });
 
+  group('"Try again" on the note about unsent cancellations', () {
+    final retry = find.widgetWithText(TextButton, 'Try again');
+
+    testWidgets('sends them without loading the list again', (tester) async {
+      when(() => cubit.sendUnsent()).thenAnswer((_) async {});
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(_bookings, unsentCancellations: 1),
+      );
+
+      await tester.tap(retry);
+
+      verify(() => cubit.sendUnsent()).called(1);
+      verifyNever(() => cubit.load(retryNow: any(named: 'retryNow')));
+    });
+
+    testWidgets('is locked with every other button while they are sent', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          isSendingUnsent: true,
+        ),
+      );
+
+      final buttons = tester.widgetList<TextButton>(find.byType(TextButton));
+      // "Try again", and "Move" and "Cancel" of two bookings.
+      expect(buttons, hasLength(5));
+      expect(buttons.every((button) => button.onPressed == null), isTrue);
+      await tester.tap(retry);
+      verifyNever(() => cubit.sendUnsent());
+    });
+
+    testWidgets('is locked while a booking is being cancelled', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          cancellingId: 'bkg-1',
+        ),
+      );
+
+      await tester.tap(retry);
+
+      verifyNever(() => cubit.sendUnsent());
+    });
+
+    testWidgets('is left to the note above when the list is a saved copy: '
+        'one button, and it loads', (tester) async {
+      when(() => cubit.load(retryNow: any(named: 'retryNow')))
+          .thenAnswer((_) async {});
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          savedAt: DateTime(2026, 12, 7, 18, 5),
+        ),
+      );
+      expect(retry, findsOneWidget);
+
+      await tester.tap(retry);
+
+      verify(() => cubit.load(retryNow: true)).called(1);
+      verifyNever(() => cubit.sendUnsent());
+    });
+  });
+
   testWidgets('says nothing about unsent cancellations when there are none', (
     tester,
   ) async {
@@ -183,13 +255,14 @@ void main() {
   });
 
   testWidgets('offers a retry when loading failed', (tester) async {
-    when(() => cubit.load()).thenAnswer((_) async {});
+    when(() => cubit.load(retryNow: any(named: 'retryNow')))
+        .thenAnswer((_) async {});
     await pumpPage(tester, const MyBookingsFailure());
     expect(find.text('Your bookings could not be loaded.'), findsOneWidget);
 
     await tester.tap(find.text('Try again'));
 
-    verify(() => cubit.load()).called(1);
+    verify(() => cubit.load(retryNow: true)).called(1);
   });
 
   testWidgets('asks before cancelling and cancels on confirmation', (
@@ -349,12 +422,14 @@ void main() {
     });
 
     testWidgets('loads again on "Try again"', (tester) async {
-      when(() => cubit.load()).thenAnswer((_) async {});
+      when(() => cubit.load(retryNow: any(named: 'retryNow')))
+          .thenAnswer((_) async {});
       await pumpPage(tester, MyBookingsLoaded(_bookings, savedAt: savedAt));
 
       await tester.tap(find.widgetWithText(TextButton, 'Try again'));
 
-      verify(() => cubit.load()).called(1);
+      // A tap, so cancellations that are not due yet are tried as well.
+      verify(() => cubit.load(retryNow: true)).called(1);
     });
 
     testWidgets('does not load again while a booking is being cancelled', (
@@ -367,7 +442,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(TextButton, 'Try again'));
 
-      verifyNever(() => cubit.load());
+      verifyNever(() => cubit.load(retryNow: any(named: 'retryNow')));
     });
 
     testWidgets('does not claim there are no bookings when the copy is empty', (

@@ -61,7 +61,8 @@ void main() {
         .thenAnswer((_) async => UpcomingBookings(_bookings));
     when(() => cancelBooking(any()))
         .thenAnswer((_) async => CancelOutcome.confirmed);
-    when(() => sendUnsentCancellations()).thenAnswer((_) async => 0);
+    when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
+        .thenAnswer((_) async => 0);
     watchUnsentCancellations = _MockWatchUnsentCancellations();
     unsentChanges = StreamController<int>.broadcast();
     addTearDown(unsentChanges.close);
@@ -124,7 +125,8 @@ void main() {
   blocTest<MyBookingsCubit, MyBookingsState>(
     'sends unsent cancellations before it loads, and says how many are left',
     setUp: () =>
-        when(() => sendUnsentCancellations()).thenAnswer((_) async => 2),
+        when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
+            .thenAnswer((_) async => 2),
     build: build,
     act: (cubit) => cubit.load(),
     expect: () => [
@@ -282,6 +284,179 @@ void main() {
     verify: (_) => verifyNever(() => cancelBooking(any())),
   );
 
+  group('load', () {
+    test('does not skip the waiting time of a failed cancellation when the '
+        'screen is opened', () async {
+      final cubit = build();
+
+      await cubit.load();
+
+      verify(() => sendUnsentCancellations()).called(1);
+      verifyNever(() => sendUnsentCancellations(retryNow: true));
+      await cubit.close();
+    });
+
+    test('skips it for a tap on "Try again"', () async {
+      final cubit = build();
+
+      await cubit.load(retryNow: true);
+
+      verify(() => sendUnsentCancellations(retryNow: true)).called(1);
+      await cubit.close();
+    });
+  });
+
+  group('sendUnsent', () {
+    void stillWaiting(int count) =>
+        when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
+            .thenAnswer((_) async => count);
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'only takes the flag back when nothing got through',
+      setUp: () => stillWaiting(2),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        [_bookings[1]],
+        unsentCancellations: 2,
+        cancelProblem: CancelProblem.tooLate,
+      ),
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => [
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 2,
+          cancelProblem: CancelProblem.tooLate,
+          isSendingUnsent: true,
+        ),
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 2,
+          cancelProblem: CancelProblem.tooLate,
+        ),
+      ],
+      verify: (_) {
+        // A tap is a reason to try what is not due yet.
+        verify(() => sendUnsentCancellations(retryNow: true)).called(1);
+        verifyNever(() => getUpcomingBookings());
+      },
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'loads the bookings again when fewer are waiting, without a progress '
+      'indicator',
+      setUp: () => stillWaiting(0),
+      build: build,
+      seed: () => MyBookingsLoaded([_bookings[1]], unsentCancellations: 1),
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => [
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 1,
+          isSendingUnsent: true,
+        ),
+        MyBookingsLoaded(_bookings),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'keeps the list and shows the new number when that reload fails',
+      setUp: () {
+        stillWaiting(1);
+        when(() => getUpcomingBookings())
+            .thenThrow(const BookingException('boom'));
+      },
+      build: build,
+      seed: () => MyBookingsLoaded([_bookings[1]], unsentCancellations: 3),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded([_bookings[1]], unsentCancellations: 1),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'does nothing when nothing is waiting',
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings),
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => const <MyBookingsState>[],
+      verify: (_) => verifyNever(
+        () => sendUnsentCancellations(retryNow: any(named: 'retryNow')),
+      ),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'does nothing while a booking is being cancelled',
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        cancellingId: 'bkg-1',
+      ),
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => const <MyBookingsState>[],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'does nothing before the list is loaded',
+      build: build,
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => const <MyBookingsState>[],
+    );
+
+    test('while it runs, a second tap, a cancellation and the numbers of '
+        'the outbox are ignored', () async {
+      final sent = Completer<int>();
+      when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
+          .thenAnswer((_) => sent.future);
+      final cubit = build()
+        ..emit(MyBookingsLoaded(_bookings, unsentCancellations: 2));
+      final states = <MyBookingsState>[];
+      final subscription = cubit.stream.listen(states.add);
+
+      final sending = cubit.sendUnsent();
+      await cubit.sendUnsent();
+      await cubit.cancel(_wash);
+      // What the outbox says while the requests are on their way.
+      unsentChanges.add(1);
+      await Future<void>.delayed(Duration.zero);
+      sent.complete(2);
+      await sending;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(states, [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          isSendingUnsent: true,
+        ),
+        MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      ]);
+      verify(() => sendUnsentCancellations(retryNow: true)).called(1);
+      verifyNever(() => cancelBooking(any()));
+      await subscription.cancel();
+      await cubit.close();
+    });
+
+    test('leaves the screen to a load that was started meanwhile', () async {
+      final sent = Completer<int>();
+      when(() => sendUnsentCancellations(retryNow: true))
+          .thenAnswer((_) => sent.future);
+      final cubit = build()
+        ..emit(MyBookingsLoaded([_bookings[1]], unsentCancellations: 1));
+
+      final sending = cubit.sendUnsent();
+      await cubit.load();
+      sent.complete(0);
+      await sending;
+
+      // The list of the load, not one put together from the older state.
+      expect(cubit.state, MyBookingsLoaded(_bookings));
+      verify(() => getUpcomingBookings()).called(1);
+      await cubit.close();
+    });
+  });
+
   group('when cancellations are sent while the list is on screen', () {
     final savedAt = DateTime(2026, 12, 7, 18, 5);
 
@@ -289,7 +464,32 @@ void main() {
     Future<void> delivered() => Future<void>.delayed(Duration.zero);
 
     blocTest<MyBookingsCubit, MyBookingsState>(
-      'the number follows the outbox and nothing else changes',
+      'a number that goes up changes only the number',
+      build: build,
+      seed: () => MyBookingsLoaded(
+        [_bookings[1]],
+        unsentCancellations: 1,
+        savedAt: savedAt,
+        cancelProblem: CancelProblem.failed,
+      ),
+      act: (cubit) async {
+        unsentChanges.add(2);
+        await delivered();
+      },
+      expect: () => [
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 2,
+          savedAt: savedAt,
+          cancelProblem: CancelProblem.failed,
+        ),
+      ],
+      verify: (_) => verifyNever(() => getUpcomingBookings()),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a number that goes down is followed by the bookings as they are now, '
+      'so a cancellation that was given up brings its booking back',
       build: build,
       seed: () => MyBookingsLoaded(
         [_bookings[1]],
@@ -300,8 +500,6 @@ void main() {
       act: (cubit) async {
         unsentChanges.add(1);
         await delivered();
-        unsentChanges.add(0);
-        await delivered();
       },
       expect: () => [
         MyBookingsLoaded(
@@ -310,13 +508,92 @@ void main() {
           savedAt: savedAt,
           cancelProblem: CancelProblem.failed,
         ),
+        // No progress indicator in between, and the list is current again.
         MyBookingsLoaded(
-          [_bookings[1]],
-          savedAt: savedAt,
+          _bookings,
+          unsentCancellations: 1,
           cancelProblem: CancelProblem.failed,
         ),
       ],
+      verify: (_) => verify(() => getUpcomingBookings()).called(1),
     );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'keeps saying that the list is a copy when the reload returns one',
+      setUp: () => when(() => getUpcomingBookings()).thenAnswer(
+        (_) async => UpcomingBookings([_bookings[0]], savedAt: savedAt),
+      ),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        savedAt: DateTime(2026, 12, 7, 9),
+      ),
+      act: (cubit) async {
+        unsentChanges.add(0);
+        await delivered();
+      },
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded([_bookings[0]], savedAt: savedAt),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'keeps the list when the reload fails',
+      setUp: () =>
+          when(() => getUpcomingBookings())
+              .thenThrow(const BookingException('boom')),
+      build: build,
+      seed: () => MyBookingsLoaded([_bookings[1]], unsentCancellations: 1),
+      act: (cubit) async {
+        unsentChanges.add(0);
+        await delivered();
+      },
+      expect: () => [
+        MyBookingsLoaded([_bookings[1]]),
+      ],
+    );
+
+    test('drops the reloaded list when a booking was cancelled while the '
+        'request was out', () async {
+      final reloaded = Completer<UpcomingBookings>();
+      when(() => getUpcomingBookings()).thenAnswer((_) => reloaded.future);
+      final cubit = build()
+        ..emit(MyBookingsLoaded(_bookings, unsentCancellations: 1));
+      final states = <MyBookingsState>[];
+      final subscription = cubit.stream.listen(states.add);
+
+      unsentChanges.add(0);
+      await delivered();
+      await cubit.cancel(_wash);
+      // The answer is from before the cancellation and still has the wash.
+      reloaded.complete(UpcomingBookings(_bookings));
+      await delivered();
+
+      expect(states, [
+        MyBookingsLoaded(_bookings),
+        MyBookingsLoaded(_bookings, cancellingId: 'bkg-1'),
+        MyBookingsLoaded([_bookings[1]]),
+      ]);
+      await subscription.cancel();
+      await cubit.close();
+    });
+
+    test('a reload that returns after the page was closed is dropped '
+        'quietly', () async {
+      final reloaded = Completer<UpcomingBookings>();
+      when(() => getUpcomingBookings()).thenAnswer((_) => reloaded.future);
+      final cubit = build()
+        ..emit(MyBookingsLoaded(_bookings, unsentCancellations: 1));
+
+      unsentChanges.add(0);
+      await delivered();
+      await cubit.close();
+      reloaded.complete(UpcomingBookings(_bookings));
+
+      await expectLater(delivered(), completes);
+    });
 
     blocTest<MyBookingsCubit, MyBookingsState>(
       'the same number again changes nothing',
