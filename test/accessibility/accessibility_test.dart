@@ -213,6 +213,20 @@ final _cases = <_Case>[
     ),
   ),
   _Case(
+    'my bookings, unsent cancellations',
+    () => _bookings(MyBookingsLoaded(_upcoming, unsentCancellations: 1)),
+  ),
+  _Case(
+    'my bookings, sending unsent cancellations',
+    () => _bookings(
+      MyBookingsLoaded(
+        _upcoming,
+        unsentCancellations: 1,
+        isSendingUnsent: true,
+      ),
+    ),
+  ),
+  _Case(
     'my bookings, cancelling one',
     () => _bookings(MyBookingsLoaded(_upcoming, cancellingId: 'bkg-1')),
   ),
