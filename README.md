@@ -83,8 +83,9 @@ lib/
   app/                 root widget, AppConfig and Flavor, themes
     router/            route locations and the go_router configuration
     widgets/           widgets used by more than one feature: the note about
-                       reading from the device, the message in the middle of
-                       a page
+                       reading from the device, the note about something
+                       that did not go through, the message in the middle
+                       of a page, the question before a booking changes
   core/
     di/                service locator (get_it)
   l10n/                app_en.arb (template), app_de.arb, `context.l10n`
@@ -462,6 +463,14 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   runs. The note is a live region, so a screen reader says it once when it
   appears, and its tests cover a 320-wide screen with text at twice the
   size.
+- **A problem does not look like a note by its colour alone.** "It is too
+  late to cancel" and "that time was just taken" were two private copies of
+  a red box, one in each page. They are one widget now, `ProblemNote`, next
+  to `OfflineNote`. It has an icon in front of the sentence, so somebody
+  who does not see the difference between the two container colours can
+  still tell that something went wrong from something that is merely
+  saved. The icon is not announced; the sentence is, once, as a live
+  region.
 - **A damaged outbox file must not lock the customer out.** A file that
   cannot be read is moved aside and a new one is started. The cancellations
   in it are lost, so their bookings are listed again and can be cancelled

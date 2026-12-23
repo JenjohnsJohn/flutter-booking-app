@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:booking_app/app/widgets/problem_note.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
@@ -164,10 +165,18 @@ void main() {
         '${problem.name}', (tester) async {
       await pumpPage(tester, _ready(problem: problem));
 
-      expect(find.text(message), findsOneWidget);
+      expect(find.widgetWithText(ProblemNote, message), findsOneWidget);
       expect(find.text('9:00\u202fAM'), findsOneWidget);
     });
   }
+
+  testWidgets('shows no problem note before anything went wrong', (
+    tester,
+  ) async {
+    await pumpPage(tester, _ready());
+
+    expect(find.byType(ProblemNote), findsNothing);
+  });
 
   testWidgets('says when no other time is free', (tester) async {
     await pumpPage(tester, _ready(slots: []));

@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:booking_app/app/widgets/problem_note.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
 import 'package:booking_app/features/booking/presentation/cubit/my_bookings_cubit.dart';
@@ -330,6 +331,31 @@ void main() {
     );
 
     expect(find.text('The booking could not be cancelled.'), findsOneWidget);
+  });
+
+  testWidgets('says a problem in the shared note, above the bookings', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      MyBookingsLoaded(_bookings, cancelProblem: CancelProblem.failed),
+    );
+
+    final note = find.widgetWithText(
+      ProblemNote,
+      'The booking could not be cancelled.',
+    );
+    expect(note, findsOneWidget);
+    expect(
+      tester.getBottomLeft(note).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.text('Wash')).dy),
+    );
+  });
+
+  testWidgets('shows no problem note when nothing went wrong', (tester) async {
+    await pumpPage(tester, MyBookingsLoaded(_bookings));
+
+    expect(find.byType(ProblemNote), findsNothing);
   });
 
   testWidgets('translates the note about unsent cancellations to German', (
