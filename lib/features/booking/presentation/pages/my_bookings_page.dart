@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/widgets/confirm_dialog.dart';
 import '../../../../app/widgets/offline_note.dart';
 import '../../../../app/widgets/page_message.dart';
 import '../../../../l10n/l10n.dart';
@@ -140,24 +141,14 @@ class _BookingTile extends StatelessWidget {
     // Read before the dialog opens: the tile may be gone when it closes.
     final cubit = context.read<MyBookingsCubit>();
     final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.cancelBookingQuestion),
-        content: Text(summary),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.actionKeepBooking),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.actionCancelBooking),
-          ),
-        ],
-      ),
+    final confirmed = await askToConfirm(
+      context,
+      question: l10n.cancelBookingQuestion,
+      detail: summary,
+      confirmLabel: l10n.actionCancelBooking,
+      cancelLabel: l10n.actionKeepBooking,
     );
-    if (confirmed ?? false) await cubit.cancel(upcoming.booking);
+    if (confirmed) await cubit.cancel(upcoming.booking);
   }
 
   @override
