@@ -296,10 +296,20 @@ language, add `app_<code>.arb`.
   away when the last one was delivered. While a booking is being cancelled
   the cubit ignores that stream, because every cancellation sits in the
   outbox for a moment before its request returns, and the note would
-  flash. Two things are left out on purpose: only the number follows the
+  flash. One thing is left out on purpose: only the number follows the
   stream, so a cancellation that was given up brings its booking back with
-  the next load, as before; and a retry that is not due yet is not forced,
-  the backoff of the outbox decides.
+  the next load, as before.
+- **Coming back skips the waiting time, at most once a minute.** A
+  cancellation that failed waits a little longer after every failure, which
+  is right while nobody knows whether the backend can be reached. A customer
+  who comes back to the app has often just switched the connection on, so
+  that flush asks the outbox to try at once (`flush(retryNow: true)`,
+  write_outbox 0.6.0). An early attempt counts towards the 20 like any
+  other, though: someone switching between apps on a train without a signal
+  would use them up within minutes and see the booking come back. So the
+  waiting time is skipped once a minute at most; another return within
+  that minute sends only what is due. Opening "My bookings" does not skip
+  it, that happens too often to be a sign of a new connection.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list
