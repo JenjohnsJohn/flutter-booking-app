@@ -29,7 +29,8 @@ import '../helpers/localized_app.dart';
 // tapped, and text contrast of at least 4.5:1 (3:1 for large text). Each
 // case runs in English and German, with the light and the dark theme, and
 // once more on a small phone with the text twice as large, where nothing
-// may overflow.
+// may overflow. The two questions the app asks before it cancels or moves
+// a booking are cases of their own: the dialog is opened with a tap first.
 //
 // What this cannot see: the order a screen reader walks through a page,
 // and whether a label makes sense to somebody who hears it. The README
@@ -90,10 +91,14 @@ final _slots = [
 
 /// One screen in one state.
 class _Case {
-  const _Case(this.name, this.build);
+  const _Case(this.name, this.build, {this.open});
 
   final String name;
   final Widget Function() build;
+
+  /// What the customer does on the screen before it is checked, for a
+  /// state that only a tap brings up.
+  final Future<void> Function(WidgetTester tester)? open;
 }
 
 Widget _catalogue(CatalogueState state) {
@@ -230,6 +235,13 @@ final _cases = <_Case>[
     'my bookings, cancelling one',
     () => _bookings(MyBookingsLoaded(_upcoming, cancellingId: 'bkg-1')),
   ),
+  _Case(
+    'my bookings, asking before a cancellation',
+    () => _bookings(MyBookingsLoaded(_upcoming)),
+    // The second button of the first booking; found by its place because
+    // its label depends on the language.
+    open: (tester) => _tapForDialog(tester, find.byType(TextButton).at(1)),
+  ),
   _Case('my bookings, none', () => _bookings(const MyBookingsLoaded([]))),
   _Case('my bookings, failed', () => _bookings(const MyBookingsFailure())),
   _Case(
@@ -241,6 +253,12 @@ final _cases = <_Case>[
         slotsSavedAt: _savedAt,
       ),
     ),
+  ),
+  _Case(
+    'move a booking, asking before the move',
+    () =>
+        _move(RescheduleBookingReady(upcoming: _upcoming.first, slots: _slots)),
+    open: (tester) => _tapForDialog(tester, find.byIcon(Icons.schedule).first),
   ),
   _Case(
     'move a booking, time taken',
@@ -269,6 +287,20 @@ final _cases = <_Case>[
   _Case('move a booking, moved', () => _move(RescheduleBookingDone(_booking))),
 ];
 
+/// Does what [c] asks for before the check.
+Future<void> _open(WidgetTester tester, _Case c) async => c.open?.call(tester);
+
+/// Taps [target], scrolling to it first, and waits until the dialog it
+/// opens is fully there. Fails when no dialog came up, so a tap that
+/// missed cannot pass as a dialog that was checked.
+Future<void> _tapForDialog(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+  expect(find.byType(AlertDialog), findsOneWidget);
+}
+
 void main() {
   for (final c in _cases) {
     group(c.name, () {
@@ -285,6 +317,7 @@ void main() {
               ),
             );
             await tester.pump();
+            await _open(tester, c);
 
             await expectLater(
               tester,
@@ -316,6 +349,7 @@ void main() {
             ),
           );
           await tester.pump();
+          await _open(tester, c);
 
           expect(tester.takeException(), isNull);
         });

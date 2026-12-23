@@ -189,8 +189,9 @@ language, add `app_<code>.arb`.
 ## Accessibility
 
 [`test/accessibility/`](test/accessibility/accessibility_test.dart) pumps
-every screen in the states a customer can meet (27 of them: loaded, empty,
-failed, reading a saved copy, after an action) and checks each one
+every screen in the states a customer can meet (29 of them: loaded, empty,
+failed, reading a saved copy, after an action, and the two questions the app
+asks before it cancels or moves a booking) and checks each one
 
 - against the guidelines that `flutter_test` ships: tap targets of at least
   48 x 48 (Android) and 44 x 44 (iOS), a label on everything that can be
@@ -213,14 +214,21 @@ message in the middle of a page was cut off. What changed:
 - The icon above such a message only repeats the sentence and is hidden
   from screen readers.
 
+The two confirmation dialogs joined the test later, and both failed the
+large-text check: the dialog was cut off at the bottom, the question before
+a cancellation by 240 pixels in German. They are now one function,
+`askToConfirm`: question and detail scroll when they are taller than the
+screen, the two buttons stay in place. A case in the test opens its dialog
+with a tap and fails when no dialog came up, so a tap that missed cannot
+pass as a dialog that was checked.
+
 As before, the heading of a day in the list of times is marked as a heading,
 and notes and problems are live regions, so a screen reader says them once
 when they appear.
 
-Not covered by these tests: the two confirmation dialogs, the order in which
-a screen reader walks through a page, and whether a label makes sense to
-somebody who only hears it. That needs a person with TalkBack and VoiceOver
-and has not been done yet.
+Not covered by these tests: the order in which a screen reader walks through
+a page, and whether a label makes sense to somebody who only hears it. That
+needs a person with TalkBack and VoiceOver and has not been done yet.
 
 ## Decisions so far
 
