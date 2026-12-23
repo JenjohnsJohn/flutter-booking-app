@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/widgets/confirm_dialog.dart';
 import '../../../../app/widgets/page_message.dart';
+import '../../../../app/widgets/problem_note.dart';
 import '../../../../l10n/l10n.dart';
 import '../../domain/entities/time_slot.dart';
 import '../../domain/usecases/get_available_slots.dart';
@@ -158,7 +159,8 @@ class _PickerState extends State<_Picker> {
             ],
           ),
         ),
-        if (problem != null) _Problem(text: problem),
+        if (problem != null)
+          ProblemNote(text: problem, margin: const .fromLTRB(16, 0, 16, 12)),
         const Divider(height: 1),
         if (state.slotsSavedAt case final savedAt?)
           SavedSlotsNote(
@@ -192,30 +194,6 @@ class _PickerState extends State<_Picker> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Says above the list why the last attempt did not go through.
-class _Problem extends StatelessWidget {
-  const _Problem({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const .fromLTRB(16, 0, 16, 12),
-        padding: const .all(12),
-        decoration: BoxDecoration(
-          color: colors.errorContainer,
-          borderRadius: .circular(8),
-        ),
-        child: Text(text, style: TextStyle(color: colors.onErrorContainer)),
-      ),
     );
   }
 }
