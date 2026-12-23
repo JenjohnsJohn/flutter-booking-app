@@ -29,6 +29,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Cancelling without a connection: kept in an outbox, sent later | done |
 | Unsent cancellations survive a restart (outbox in a file) | done |
 | Unsent cancellations are sent when the app comes back to the foreground; the note follows the outbox | done |
+| "Try again" on the note about unsent cancellations; a cancellation that was given up brings its booking back without a reload | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -188,7 +189,7 @@ language, add `app_<code>.arb`.
 ## Accessibility
 
 [`test/accessibility/`](test/accessibility/accessibility_test.dart) pumps
-every screen in the states a customer can meet (25 of them: loaded, empty,
+every screen in the states a customer can meet (27 of them: loaded, empty,
 failed, reading a saved copy, after an action) and checks each one
 
 - against the guidelines that `flutter_test` ships: tap targets of at least
@@ -198,9 +199,9 @@ failed, reading a saved copy, after an action) and checks each one
 - on a 320 x 568 screen with the text twice as large, where nothing may
   overflow.
 
-The first run of the large-text check failed on nine of the 25: a note
-above a list took the room of the list, and a message in the middle of a
-page was cut off. What changed:
+The first run of the large-text check failed on nine of the 25 states
+there were then: a note above a list took the room of the list, and a
+message in the middle of a page was cut off. What changed:
 
 - What a page says above a list (the note about a saved copy, the booking
   that is being moved, a problem) is now the head of the list and scrolls
@@ -348,6 +349,25 @@ and has not been done yet.
   waiting time is skipped once a minute at most; another return within
   that minute sends only what is due. Opening "My bookings" does not skip
   it, that happens too often to be a sign of a new connection.
+- **"Try again" on the note about unsent cancellations, and the list
+  follows when one leaves the outbox.** A customer who sees "will be sent
+  as soon as you are online again" and knows they are online had nothing to
+  press. The note now has the button the other notes have. It sends what
+  waits and skips the waiting time like coming back to the app does, under
+  the same limit of once a minute, because a tap uses up an attempt like
+  any other; the "Try again" of a failed load and of the saved-copy note do
+  the same. The list stays on screen and every button is locked for the
+  moment, so nothing can be started whose result the answer would undo.
+  When the list is a saved copy, only the note about that has the button:
+  loading sends the cancellations first anyway, and two buttons with the
+  same label would leave the customer guessing. The second half closes what
+  the entry above left out. A cancellation leaves the outbox because it was
+  sent or because it was given up, and the number cannot tell which. So
+  whenever the number goes down, after a tap or while the screen is just
+  open, the bookings are loaded again without a progress indicator: a
+  booking whose cancellation was given up is back at once, and a saved copy
+  is replaced by the real list when the connection has returned. An answer
+  that arrives after the customer started something else is dropped.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list
