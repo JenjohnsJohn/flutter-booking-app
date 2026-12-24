@@ -32,6 +32,7 @@ status table below is kept honest: only ticked items are in the repository.
 | "Try again" on the note about unsent cancellations; a cancellation that was given up brings its booking back without a reload | done |
 | A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
+| "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -390,9 +391,21 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   would have got, with the time that is left, which keeps one code path
   for "busy" and "asked not to ask". The pause lives in memory: after a
   restart the first load asks once, and the cancellations still wait,
-  because the outbox keeps their time in its file. Not done: the notes
-  still say "saved copy" and "as soon as you are online again" and do not
-  name the busy backend.
+  because the outbox keeps their time in its file.
+- **A busy server is not called a missing connection.** The note above a
+  saved copy began with "No connection." whatever the reason, so a
+  customer with full signal was sent looking for a problem on their side.
+  The repository knows which of the two it was, and now says so:
+  `BookingsSnapshot.backendBusy` goes with `savedAt` through the use case
+  and the cubit, and "My bookings" reads "The server is busy right now.
+  These are your bookings as of ..." instead. It is one boolean next to
+  the time, not a reason type: there are two reasons, and the screen only
+  picks a sentence. The button stays "Try again" and stays enabled; the
+  repository decides whether a request goes out, and a note that counted
+  down the pause would promise more than a 15-minute cut can keep. Not
+  done yet: the two lists of free times still say "No connection." at a
+  busy backend, and the note about unsent cancellations still says "as
+  soon as you are online again".
 - **"Try again" on the note about unsent cancellations, and the list
   follows when one leaves the outbox.** A customer who sees "will be sent
   as soon as you are online again" and knows they are online had nothing to

@@ -11,8 +11,9 @@ import '../repositories/booking_repository.dart';
 /// names instead of not at all. Names from the copy of the catalogue on the
 /// device are as good as current ones here.
 ///
-/// Without a connection the result is the copy kept on the device; see
-/// [UpcomingBookings.savedAt].
+/// Without a connection, or while the backend is busy, the result is the
+/// copy kept on the device; see [UpcomingBookings.savedAt] and
+/// [UpcomingBookings.backendBusy].
 class GetUpcomingBookings {
   const GetUpcomingBookings(
     this._bookings,
@@ -40,7 +41,11 @@ class GetUpcomingBookings {
           ),
     ];
     upcoming.sort((a, b) => a.booking.start.compareTo(b.booking.start));
-    return UpcomingBookings(upcoming, savedAt: snapshot.savedAt);
+    return UpcomingBookings(
+      upcoming,
+      savedAt: snapshot.savedAt,
+      backendBusy: snapshot.backendBusy,
+    );
   }
 
   Future<Map<String, String>> _names() async {

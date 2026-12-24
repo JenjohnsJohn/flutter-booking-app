@@ -4,7 +4,15 @@ import 'booking.dart';
 
 /// The customer's bookings and how current they are.
 class BookingsSnapshot extends Equatable {
-  const BookingsSnapshot(this.bookings, {this.savedAt});
+  const BookingsSnapshot(
+    this.bookings, {
+    this.savedAt,
+    this.backendBusy = false,
+  }) : assert(
+         savedAt != null || !backendBusy,
+         'backendBusy says why a copy is shown; without savedAt there is '
+         'no copy',
+       );
 
   /// Past bookings included, in no particular order.
   final List<Booking> bookings;
@@ -17,6 +25,15 @@ class BookingsSnapshot extends Equatable {
   /// since.
   final DateTime? savedAt;
 
+  /// Why the copy is shown: true when the backend was reachable but asked
+  /// to be left alone for a while, false when it could not be reached.
+  /// Always false while [savedAt] is null.
+  ///
+  /// For the customer these are different things to hear. "No connection"
+  /// sends them to their Wi-Fi settings; a busy server only asks them to
+  /// wait.
+  final bool backendBusy;
+
   @override
-  List<Object?> get props => [bookings, savedAt];
+  List<Object?> get props => [bookings, savedAt, backendBusy];
 }

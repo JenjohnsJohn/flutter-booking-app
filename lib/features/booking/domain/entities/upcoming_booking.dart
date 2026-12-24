@@ -19,7 +19,11 @@ class UpcomingBooking extends Equatable {
 /// The bookings that still lie ahead, soonest first, and how current they
 /// are.
 class UpcomingBookings extends Equatable {
-  const UpcomingBookings(this.bookings, {this.savedAt});
+  const UpcomingBookings(
+    this.bookings, {
+    this.savedAt,
+    this.backendBusy = false,
+  });
 
   final List<UpcomingBooking> bookings;
 
@@ -28,6 +32,11 @@ class UpcomingBookings extends Equatable {
   /// device since.
   final DateTime? savedAt;
 
+  /// True when the copy is shown because the backend asked to be left
+  /// alone, not because it could not be reached. False while [savedAt] is
+  /// null.
+  final bool backendBusy;
+
   @override
-  List<Object?> get props => [bookings, savedAt];
+  List<Object?> get props => [bookings, savedAt, backendBusy];
 }

@@ -51,9 +51,15 @@ void main() {
     );
   });
 
-  void givenBookings(List<Booking> list, {DateTime? savedAt}) {
-    when(bookings.getBookings)
-        .thenAnswer((_) async => BookingsSnapshot(list, savedAt: savedAt));
+  void givenBookings(
+    List<Booking> list, {
+    DateTime? savedAt,
+    bool backendBusy = false,
+  }) {
+    when(bookings.getBookings).thenAnswer(
+      (_) async =>
+          BookingsSnapshot(list, savedAt: savedAt, backendBusy: backendBusy),
+    );
   }
 
   test('returns bookings soonest first', () async {
@@ -155,7 +161,31 @@ void main() {
       _booking('bkg-1', DateTime(2026, 12, 9, 9)),
     ], savedAt: savedAt);
 
-    expect((await getUpcomingBookings()).savedAt, savedAt);
+    final upcoming = await getUpcomingBookings();
+
+    expect(upcoming.savedAt, savedAt);
+    expect(upcoming.backendBusy, isFalse);
+  });
+
+  test('says that the copy is shown because the backend is busy', () async {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+    givenBookings(
+      [_booking('bkg-1', DateTime(2026, 12, 9, 9))],
+      savedAt: savedAt,
+      backendBusy: true,
+    );
+
+    final upcoming = await getUpcomingBookings();
+
+    expect(upcoming.savedAt, savedAt);
+    expect(upcoming.backendBusy, isTrue);
+  });
+
+  test('a snapshot cannot say "busy" without a copy', () {
+    expect(
+      () => BookingsSnapshot(const [], backendBusy: true),
+      throwsA(isA<AssertionError>()),
+    );
   });
 
   test('passes a failure to load the bookings on', () {

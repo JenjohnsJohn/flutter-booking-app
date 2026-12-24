@@ -27,6 +27,7 @@ final class MyBookingsLoaded extends MyBookingsState {
     this.bookings, {
     this.unsentCancellations = 0,
     this.savedAt,
+    this.backendBusy = false,
     this.cancellingId,
     this.cancelProblem,
     this.isSendingUnsent = false,
@@ -42,6 +43,11 @@ final class MyBookingsLoaded extends MyBookingsState {
   /// Set when the backend could not be reached: [bookings] is then the
   /// copy kept on the device, and this is when the backend was last asked.
   final DateTime? savedAt;
+
+  /// True when the copy is shown because the backend asked to be left
+  /// alone for a while, false when it could not be reached. False while
+  /// [savedAt] is null.
+  final bool backendBusy;
 
   /// Id of the booking that is being cancelled right now, if any.
   final String? cancellingId;
@@ -62,6 +68,7 @@ final class MyBookingsLoaded extends MyBookingsState {
     bookings,
     unsentCancellations,
     savedAt,
+    backendBusy,
     cancellingId,
     cancelProblem,
     isSendingUnsent,

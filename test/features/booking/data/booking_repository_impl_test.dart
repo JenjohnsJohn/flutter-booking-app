@@ -616,6 +616,8 @@ void main() {
       expect(snapshot.bookings, loaded.bookings);
       expect(snapshot.savedAt, loadedAt);
       expect(snapshot.savedAt?.isUtc, isFalse);
+      // Not reachable is not "busy".
+      expect(snapshot.backendBusy, isFalse);
     });
 
     test('also after a restart', () async {
@@ -951,6 +953,41 @@ void main() {
 
       expect(snapshot.bookings.single.id, 'bkg-7');
       expect(snapshot.savedAt, loadedAt);
+    });
+
+    test('says that the copy is shown because the backend is busy, for the '
+        'answer itself and for every load the pause holds back', () async {
+      expect((await repository.getBookings()).backendBusy, isFalse);
+      busy = true;
+      // The backend's own answer.
+      expect((await repository.getBookings()).backendBusy, isTrue);
+      busy = false;
+      expect(bookingsRequests(), 2);
+
+      // Not asked: the pause is on.
+      now = now.add(const Duration(minutes: 1));
+      expect((await repository.getBookings()).backendBusy, isTrue);
+      verifyNever(dataSource.fetchBookings);
+
+      now = now.add(const Duration(minutes: 1));
+      final fresh = await repository.getBookings();
+      expect(fresh.savedAt, isNull);
+      expect(fresh.backendBusy, isFalse);
+    });
+
+    test('a backend that cannot be reached after a busy one is "no '
+        'connection" again', () async {
+      await repository.getBookings();
+      busy = true;
+      await repository.getBookings();
+      busy = false;
+
+      now = now.add(twoMinutes);
+      when(dataSource.fetchBookings).thenThrow(Exception('offline'));
+      final snapshot = await repository.getBookings();
+
+      expect(snapshot.savedAt, loadedAt);
+      expect(snapshot.backendBusy, isFalse);
     });
 
     test('is not asked for the bookings again before the time it asked for '
