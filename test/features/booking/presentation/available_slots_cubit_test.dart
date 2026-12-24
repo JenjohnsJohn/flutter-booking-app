@@ -47,6 +47,36 @@ void main() {
   );
 
   blocTest<AvailableSlotsCubit, AvailableSlotsState>(
+    'passes on that the times are a copy because the backend is busy',
+    setUp: () => when(() => getAvailableSlots('svc-1')).thenAnswer(
+      (_) async => SlotsSnapshot(
+        _slots,
+        savedAt: DateTime(2026, 12, 7, 18, 5),
+        backendBusy: true,
+      ),
+    ),
+    build: () => AvailableSlotsCubit(getAvailableSlots),
+    act: (cubit) => cubit.load('svc-1'),
+    expect: () => [
+      const AvailableSlotsLoading(),
+      AvailableSlotsLoaded(
+        _slots,
+        savedAt: DateTime(2026, 12, 7, 18, 5),
+        backendBusy: true,
+      ),
+    ],
+  );
+
+  test('two loaded states that differ only in the reason are not equal', () {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    expect(
+      AvailableSlotsLoaded(_slots, savedAt: savedAt, backendBusy: true),
+      isNot(AvailableSlotsLoaded(_slots, savedAt: savedAt)),
+    );
+  });
+
+  blocTest<AvailableSlotsCubit, AvailableSlotsState>(
     'emits a failure when the schedule cannot be loaded',
     setUp: () =>
         when(() => getAvailableSlots('svc-1'))
