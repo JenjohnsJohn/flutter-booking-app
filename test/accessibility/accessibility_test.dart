@@ -201,6 +201,12 @@ final _cases = <_Case>[
     'free times',
     () => _times(AvailableSlotsLoaded(_slots, savedAt: _savedAt)),
   ),
+  _Case(
+    'free times, saved copy while the server is busy',
+    () => _times(
+      AvailableSlotsLoaded(_slots, savedAt: _savedAt, backendBusy: true),
+    ),
+  ),
   _Case('free times, none', () => _times(const AvailableSlotsLoaded([]))),
   _Case('free times, failed', () => _times(const AvailableSlotsFailure())),
   _Case('confirm', () => _confirm(const ConfirmBookingReady())),
