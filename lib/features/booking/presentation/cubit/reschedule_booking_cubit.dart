@@ -25,8 +25,10 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
   /// Loads the booking with [bookingId] and the free times of its service.
   /// Safe to call again after a failure.
   ///
-  /// Without a connection the times of the last load are shown instead, and
-  /// [RescheduleBookingReady.slotsSavedAt] is set.
+  /// Without a connection, or while the backend is busy, the times of the
+  /// last load are shown instead; [RescheduleBookingReady.slotsSavedAt] is
+  /// set and [RescheduleBookingReady.slotsBackendBusy] says which of the
+  /// two it was.
   Future<void> load(String bookingId) async {
     emit(const RescheduleBookingLoading());
     try {
@@ -43,6 +45,7 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
           upcoming: upcoming,
           slots: free.slots,
           slotsSavedAt: free.savedAt,
+          slotsBackendBusy: free.backendBusy,
         ),
       );
     } on BookingException {
@@ -59,12 +62,18 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
     final current = state;
     if (current is! RescheduleBookingReady || current.movingTo != null) return;
 
-    final RescheduleBookingReady(:upcoming, :slots, :slotsSavedAt) = current;
+    final RescheduleBookingReady(
+      :upcoming,
+      :slots,
+      :slotsSavedAt,
+      :slotsBackendBusy,
+    ) = current;
     emit(
       RescheduleBookingReady(
         upcoming: upcoming,
         slots: slots,
         slotsSavedAt: slotsSavedAt,
+        slotsBackendBusy: slotsBackendBusy,
         movingTo: slot.start,
       ),
     );
@@ -83,6 +92,7 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
               if (other != slot) other,
           ],
           slotsSavedAt: slotsSavedAt,
+          slotsBackendBusy: slotsBackendBusy,
           problem: .slotUnavailable,
         ),
       );
@@ -92,6 +102,7 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
           upcoming: upcoming,
           slots: slots,
           slotsSavedAt: slotsSavedAt,
+          slotsBackendBusy: slotsBackendBusy,
           problem: .tooLate,
         ),
       );
@@ -103,6 +114,7 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
           upcoming: upcoming,
           slots: slots,
           slotsSavedAt: slotsSavedAt,
+          slotsBackendBusy: slotsBackendBusy,
           problem: .failed,
         ),
       );
