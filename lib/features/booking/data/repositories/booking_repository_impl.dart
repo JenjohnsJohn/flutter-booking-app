@@ -119,12 +119,18 @@ class BookingRepositoryImpl implements BookingRepository {
       final List<Map<String, Object?>> payload;
       try {
         payload = await _ask(_dataSource.fetchBookings);
-      } on Exception {
+      } on Exception catch (error) {
         // Not reachable or busy. The copy on the device is the next best
-        // answer; without one this is the failure it always was.
+        // answer; without one this is the failure it always was. Which of
+        // the two it was goes along, so the screen does not say "no
+        // connection" about a backend that answered.
         final copy = await _cache.read();
         if (copy == null) rethrow;
-        return await _snapshot(copy.bookings, savedAt: copy.savedAt.toLocal());
+        return await _snapshot(
+          copy.bookings,
+          savedAt: copy.savedAt.toLocal(),
+          backendBusy: error is BackendBusy,
+        );
       }
       final snapshot = await _snapshot(payload);
       // Kept only after it could be read, so a bad answer never replaces a
@@ -141,16 +147,21 @@ class BookingRepositoryImpl implements BookingRepository {
   Future<BookingsSnapshot> _snapshot(
     List<Map<String, Object?>> payload, {
     DateTime? savedAt,
+    bool backendBusy = false,
   }) async {
     // Read after the request: a cancellation made while it was running
     // must not bring its booking back into the list.
     final cancelled = await _cancellations.pendingBookingIds();
-    return BookingsSnapshot([
-      for (final json in payload)
-        if (_bookingFromJson(json) case final booking
-            when !cancelled.contains(booking.id))
-          booking,
-    ], savedAt: savedAt);
+    return BookingsSnapshot(
+      [
+        for (final json in payload)
+          if (_bookingFromJson(json) case final booking
+              when !cancelled.contains(booking.id))
+            booking,
+      ],
+      savedAt: savedAt,
+      backendBusy: backendBusy,
+    );
   }
 
   /// Applies a change made on this device to the copy of the bookings, so
