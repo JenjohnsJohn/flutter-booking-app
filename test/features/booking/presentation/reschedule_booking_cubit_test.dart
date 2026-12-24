@@ -40,12 +40,14 @@ final _moved = Booking(id: 'bkg-1', serviceId: 'svc-1', start: _eleven.start);
 RescheduleBookingReady _ready({
   List<TimeSlot>? slots,
   DateTime? slotsSavedAt,
+  bool slotsBackendBusy = false,
   DateTime? movingTo,
   RescheduleProblem? problem,
 }) => RescheduleBookingReady(
   upcoming: _upcoming,
   slots: slots ?? _slots,
   slotsSavedAt: slotsSavedAt,
+  slotsBackendBusy: slotsBackendBusy,
   movingTo: movingTo,
   problem: problem,
 );
@@ -163,6 +165,101 @@ void main() {
         ),
       ],
     );
+
+    group('when the times are a copy because the backend is busy', () {
+      final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+      setUp(
+        () => when(() => getAvailableSlots('svc-1')).thenAnswer(
+          (_) async =>
+              SlotsSnapshot(_slots, savedAt: savedAt, backendBusy: true),
+        ),
+      );
+
+      blocTest<RescheduleBookingCubit, RescheduleBookingState>(
+        'passes that on',
+        build: build,
+        act: (cubit) => cubit.load('bkg-1'),
+        expect: () => [
+          const RescheduleBookingLoading(),
+          _ready(slotsSavedAt: savedAt, slotsBackendBusy: true),
+        ],
+      );
+
+      blocTest<RescheduleBookingCubit, RescheduleBookingState>(
+        'keeps it while a move runs and after one that failed',
+        setUp: () =>
+            when(() => rescheduleBooking(any(), any()))
+                .thenThrow(const BookingException('busy')),
+        build: build,
+        act: (cubit) async {
+          await cubit.load('bkg-1');
+          await cubit.reschedule(_eleven);
+        },
+        skip: 2,
+        expect: () => [
+          _ready(
+            slotsSavedAt: savedAt,
+            slotsBackendBusy: true,
+            movingTo: _eleven.start,
+          ),
+          _ready(
+            slotsSavedAt: savedAt,
+            slotsBackendBusy: true,
+            problem: RescheduleProblem.failed,
+          ),
+        ],
+      );
+
+      blocTest<RescheduleBookingCubit, RescheduleBookingState>(
+        'keeps it when the chosen time turned out to be taken',
+        setUp: () =>
+            when(() => rescheduleBooking(any(), any()))
+                .thenThrow(const SlotUnavailableException()),
+        build: build,
+        act: (cubit) async {
+          await cubit.load('bkg-1');
+          await cubit.reschedule(_eleven);
+        },
+        skip: 3,
+        expect: () => [
+          _ready(
+            slots: [_noon],
+            slotsSavedAt: savedAt,
+            slotsBackendBusy: true,
+            problem: RescheduleProblem.slotUnavailable,
+          ),
+        ],
+      );
+
+      blocTest<RescheduleBookingCubit, RescheduleBookingState>(
+        'keeps it when the booking starts too soon to be moved',
+        setUp: () =>
+            when(() => rescheduleBooking(any(), any()))
+                .thenThrow(const RescheduleTooLateException()),
+        build: build,
+        act: (cubit) async {
+          await cubit.load('bkg-1');
+          await cubit.reschedule(_eleven);
+        },
+        skip: 3,
+        expect: () => [
+          _ready(
+            slotsSavedAt: savedAt,
+            slotsBackendBusy: true,
+            problem: RescheduleProblem.tooLate,
+          ),
+        ],
+      );
+
+      test('two ready states that differ only in the reason are not '
+          'equal', () {
+        expect(
+          _ready(slotsSavedAt: savedAt, slotsBackendBusy: true),
+          isNot(_ready(slotsSavedAt: savedAt)),
+        );
+      });
+    });
 
     blocTest<RescheduleBookingCubit, RescheduleBookingState>(
       'emits a failure when the free times cannot be loaded',
