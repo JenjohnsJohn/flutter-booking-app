@@ -32,22 +32,28 @@ class AvailableSlotsPage extends StatelessWidget {
           AvailableSlotsLoading() => const Center(
             child: CircularProgressIndicator(),
           ),
-          AvailableSlotsLoaded(:final slots, :final savedAt) => SlotList(
-            slots: slots,
-            onSlotSelected: onSlotSelected,
-            // Part of the list, so it scrolls away with the times.
-            header: savedAt == null
-                ? null
-                : SavedSlotsNote(
-                    savedAt: savedAt,
-                    onRetry: () =>
-                        context.read<AvailableSlotsCubit>().load(serviceId),
-                  ),
-            empty: PageMessage(
-              text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
-              scrolls: false,
+          AvailableSlotsLoaded(
+            :final slots,
+            :final savedAt,
+            :final backendBusy,
+          ) =>
+            SlotList(
+              slots: slots,
+              onSlotSelected: onSlotSelected,
+              // Part of the list, so it scrolls away with the times.
+              header: savedAt == null
+                  ? null
+                  : SavedSlotsNote(
+                      savedAt: savedAt,
+                      backendBusy: backendBusy,
+                      onRetry: () =>
+                          context.read<AvailableSlotsCubit>().load(serviceId),
+                    ),
+              empty: PageMessage(
+                text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
+                scrolls: false,
+              ),
             ),
-          ),
           AvailableSlotsFailure() => PageMessage(
             text: l10n.slotsLoadFailed,
             actionLabel: l10n.actionRetry,
