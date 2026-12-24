@@ -51,6 +51,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
       current.bookings,
       unsentCancellations: count,
       savedAt: current.savedAt,
+      backendBusy: current.backendBusy,
       cancelProblem: current.cancelProblem,
     );
     emit(shown);
@@ -79,6 +80,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           upcoming.bookings,
           unsentCancellations: shown.unsentCancellations,
           savedAt: upcoming.savedAt,
+          backendBusy: upcoming.backendBusy,
           cancelProblem: shown.cancelProblem,
         ),
       );
@@ -96,8 +98,9 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// Sends cancellations that are waiting for a connection, then loads the
   /// upcoming bookings. Safe to call again after a failure.
   ///
-  /// Without a connection the bookings are the ones kept on the device,
-  /// and [MyBookingsLoaded.savedAt] is set.
+  /// Without a connection, or while the backend is busy, the bookings are
+  /// the ones kept on the device; [MyBookingsLoaded.savedAt] is set and
+  /// [MyBookingsLoaded.backendBusy] says which of the two it was.
   ///
   /// [retryNow] is for a tap on "Try again": cancellations that failed a
   /// moment ago and would wait for their next turn are tried as well.
@@ -112,6 +115,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           upcoming.bookings,
           unsentCancellations: unsent,
           savedAt: upcoming.savedAt,
+          backendBusy: upcoming.backendBusy,
         ),
       );
     } on BookingException {
@@ -144,6 +148,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
       current.bookings,
       unsentCancellations: current.unsentCancellations,
       savedAt: current.savedAt,
+      backendBusy: current.backendBusy,
       cancelProblem: current.cancelProblem,
       isSendingUnsent: true,
     );
@@ -154,12 +159,14 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
 
     var bookings = current.bookings;
     var savedAt = current.savedAt;
+    var backendBusy = current.backendBusy;
     if (unsent < current.unsentCancellations) {
       try {
         final upcoming = await _getUpcomingBookings();
         if (isClosed || !identical(state, sending)) return;
         bookings = upcoming.bookings;
         savedAt = upcoming.savedAt;
+        backendBusy = upcoming.backendBusy;
       } on BookingException {
         if (isClosed || !identical(state, sending)) return;
       }
@@ -169,6 +176,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         bookings,
         unsentCancellations: unsent,
         savedAt: savedAt,
+        backendBusy: backendBusy,
         cancelProblem: current.cancelProblem,
       ),
     );
@@ -192,11 +200,13 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     final bookings = current.bookings;
     final unsent = current.unsentCancellations;
     final savedAt = current.savedAt;
+    final backendBusy = current.backendBusy;
     emit(
       MyBookingsLoaded(
         bookings,
         unsentCancellations: unsent,
         savedAt: savedAt,
+        backendBusy: backendBusy,
         cancellingId: booking.id,
       ),
     );
@@ -210,6 +220,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           ],
           unsentCancellations: outcome == .confirmed ? unsent : unsent + 1,
           savedAt: savedAt,
+          backendBusy: backendBusy,
         ),
       );
     } on CancellationTooLateException {
@@ -218,6 +229,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           bookings,
           unsentCancellations: unsent,
           savedAt: savedAt,
+          backendBusy: backendBusy,
           cancelProblem: .tooLate,
         ),
       );
@@ -227,6 +239,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           bookings,
           unsentCancellations: unsent,
           savedAt: savedAt,
+          backendBusy: backendBusy,
           cancelProblem: .failed,
         ),
       );
