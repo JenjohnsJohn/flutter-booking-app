@@ -31,6 +31,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Unsent cancellations are sent when the app comes back to the foreground; the note follows the outbox | done |
 | "Try again" on the note about unsent cancellations; a cancellation that was given up brings its booking back without a reload | done |
 | A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
+| That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -108,7 +109,8 @@ lib/
         local/         the copies of the bookings and of the free times for
                        the time without a connection
         sync/          the outbox for cancellations made without a connection
-                       and the file it is kept in
+                       and the file it is kept in; the pause a busy backend
+                       asked for
       presentation/    cubits and pages for the free times, the confirmation,
                        my bookings and moving a booking; the shared list of
                        times
@@ -374,6 +376,23 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   the appointment free until the cancellation arrives, so "come back
   tomorrow" is not followed. The attempt counts towards the 20 like any
   failed one. The sample data source is never busy; the tests are.
+- **The pause belongs to the backend, not to the request that got the
+  answer.** At first only the cancellations kept it, so a backend that had
+  just sent a cancellation away was asked for the bookings a moment later.
+  Now there is one `BackendPause`, shared by the outbox and the
+  repository. A busy answer to any request starts it, and until it is over
+  the repository sends nothing: loading the bookings or the free times
+  returns the saved copy, marked with its time like without a connection,
+  and "Try again" on that note makes no request either. Without a copy the
+  load fails as it does without a connection. Making and moving a booking
+  fail the same way, without a request; they are never repeated by the
+  app, so nothing is queued. The repository raises the `BackendBusy` it
+  would have got, with the time that is left, which keeps one code path
+  for "busy" and "asked not to ask". The pause lives in memory: after a
+  restart the first load asks once, and the cancellations still wait,
+  because the outbox keeps their time in its file. Not done: the notes
+  still say "saved copy" and "as soon as you are online again" and do not
+  name the busy backend.
 - **"Try again" on the note about unsent cancellations, and the list
   follows when one leaves the outbox.** A customer who sees "will be sent
   as soon as you are online again" and knows they are online had nothing to

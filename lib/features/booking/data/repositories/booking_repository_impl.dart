@@ -6,6 +6,7 @@ import '../../domain/repositories/booking_repository.dart';
 import '../datasources/booking_data_source.dart';
 import '../local/bookings_cache.dart';
 import '../local/slots_cache.dart';
+import '../sync/backend_pause.dart';
 import '../sync/cancellation_outbox.dart';
 
 class BookingRepositoryImpl implements BookingRepository {
@@ -13,7 +14,8 @@ class BookingRepositoryImpl implements BookingRepository {
     this._dataSource,
     this._cancellations,
     this._cache,
-    this._slotsCache, {
+    this._slotsCache,
+    this._pause, {
     this._now = DateTime.now,
   });
 
@@ -29,8 +31,32 @@ class BookingRepositoryImpl implements BookingRepository {
   /// time without a connection.
   final SlotsCache _slotsCache;
 
+  /// On while the backend has asked to be left alone. The same object the
+  /// [CancellationOutbox] has, so it does not matter which request got
+  /// that answer.
+  final BackendPause _pause;
+
   /// The clock. A parameter so tests can fix the current time.
   final DateTime Function() _now;
+
+  /// Sends [request], unless the backend has asked to be left alone: then
+  /// nothing is sent and the caller gets the [BackendBusy] it would get
+  /// from the backend, with the time that is left. A busy answer to
+  /// [request] starts that time, for every request and for the
+  /// cancellations that wait.
+  ///
+  /// A [BackendBusy] is an exception like the one for "not reachable", so
+  /// reading falls back to the copy on the device and a booking fails as
+  /// it would without a connection.
+  Future<T> _ask<T>(Future<T> Function() request) async {
+    if (_pause.remaining case final left?) throw BackendBusy(left);
+    try {
+      return await request();
+    } on BackendBusy catch (busy) {
+      _pause.start(busy.retryAfter);
+      rethrow;
+    }
+  }
 
   @override
   Future<SlotsSnapshot> getSlots(
@@ -41,12 +67,14 @@ class BookingRepositoryImpl implements BookingRepository {
     try {
       final List<Map<String, Object?>> payload;
       try {
-        payload = await _dataSource.fetchSlots(serviceId, from: from, to: to);
+        payload = await _ask(
+          () => _dataSource.fetchSlots(serviceId, from: from, to: to),
+        );
       } on Exception {
-        // Not reachable. The copy on the device is the next best answer;
-        // without one this is the failure it always was. The copy covers
-        // the week that was asked for back then, so the caller sees what it
-        // holds instead of a cut to [from] and [to].
+        // Not reachable or busy. The copy on the device is the next best
+        // answer; without one this is the failure it always was. The copy
+        // covers the week that was asked for back then, so the caller sees
+        // what it holds instead of a cut to [from] and [to].
         final copy = await _slotsCache.read(serviceId);
         if (copy == null) rethrow;
         return SlotsSnapshot(
@@ -69,7 +97,9 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<Booking> book(String serviceId, DateTime start) async {
     try {
-      final json = await _dataSource.createBooking(serviceId, start);
+      final json = await _ask(
+        () => _dataSource.createBooking(serviceId, start),
+      );
       final booking = _bookingFromJson(json);
       await _updateCopy((bookings) => bookings.add(json));
       await _takeInCopy(booking);
@@ -88,10 +118,10 @@ class BookingRepositoryImpl implements BookingRepository {
     try {
       final List<Map<String, Object?>> payload;
       try {
-        payload = await _dataSource.fetchBookings();
+        payload = await _ask(_dataSource.fetchBookings);
       } on Exception {
-        // Not reachable. The copy on the device is the next best answer;
-        // without one this is the failure it always was.
+        // Not reachable or busy. The copy on the device is the next best
+        // answer; without one this is the failure it always was.
         final copy = await _cache.read();
         if (copy == null) rethrow;
         return await _snapshot(copy.bookings, savedAt: copy.savedAt.toLocal());
@@ -199,7 +229,9 @@ class BookingRepositoryImpl implements BookingRepository {
   @override
   Future<Booking> reschedule(String bookingId, DateTime start) async {
     try {
-      final json = await _dataSource.rescheduleBooking(bookingId, start);
+      final json = await _ask(
+        () => _dataSource.rescheduleBooking(bookingId, start),
+      );
       final booking = _bookingFromJson(json);
       await _updateCopy((bookings) {
         _removeById(bookings, bookingId);

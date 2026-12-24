@@ -1,5 +1,9 @@
 /// Raw access to the schedule. Returns decoded JSON so the repository owns
 /// the mapping to domain objects.
+///
+/// Every method may throw a [BackendBusy] when the backend answered but
+/// does not take the request now. Any other exception that is not named at
+/// the method means the backend could not be reached.
 abstract interface class BookingDataSource {
   Future<List<Map<String, Object?>>> fetchSlots(
     String serviceId, {
@@ -17,9 +21,6 @@ abstract interface class BookingDataSource {
 
   /// Cancels the booking with [bookingId]. Completes normally when there is
   /// no such booking, so a repeated request is harmless.
-  ///
-  /// Throws a [BackendBusy] when the backend answered but does not take the
-  /// request now. Any other exception means it could not be reached.
   Future<void> cancelBooking(String bookingId);
 
   /// Moves the booking with [bookingId] to [start] in one step and returns

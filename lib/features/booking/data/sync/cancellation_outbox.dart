@@ -1,6 +1,7 @@
 import 'package:write_outbox/write_outbox.dart';
 
 import '../datasources/booking_data_source.dart';
+import 'backend_pause.dart';
 
 /// Cancellations that the backend has not confirmed yet.
 ///
@@ -16,8 +17,10 @@ class CancellationOutbox {
   CancellationOutbox(
     this._dataSource, {
     required OutboxStore store,
+    BackendPause? pause,
     DateTime Function() now = DateTime.now,
-  }) : _now = now {
+  }) : _now = now,
+       _pause = pause ?? BackendPause(now: now) {
     _outbox = Outbox(
       store: store,
       send: _send,
@@ -40,11 +43,7 @@ class CancellationOutbox {
   static const Duration retryNowEvery = Duration(minutes: 1);
 
   /// The longest time a busy backend is left alone, whatever it asked for.
-  ///
-  /// The business keeps the time free for the customer until the
-  /// cancellation arrives, so a backend that says "come back tomorrow" is
-  /// asked again after this time all the same.
-  static const Duration longestWait = Duration(minutes: 15);
+  static const Duration longestWait = BackendPause.longest;
 
   static const String _type = 'booking.cancel';
   static const String _bookingId = 'booking_id';
@@ -54,10 +53,12 @@ class CancellationOutbox {
   final DateTime Function() _now;
   DateTime? _lastRetryNow;
 
-  /// Set while the backend has asked to be left alone, see [BackendBusy].
-  /// Not kept over a restart: the waiting time of each cancellation is, in
-  /// the store, and an ordinary flush goes by that.
-  DateTime? _busyUntil;
+  /// On while the backend has asked to be left alone, see [BackendBusy].
+  /// Shared with the repository, so a busy answer to any request holds the
+  /// cancellations back too. Not kept over a restart: the waiting time of
+  /// each cancellation is, in the store, and an ordinary flush goes by
+  /// that.
+  final BackendPause _pause;
 
   /// Keeps the cancellation of the booking with [bookingId] for delivery.
   Future<void> add(String bookingId) => _outbox.add(
@@ -79,23 +80,12 @@ class CancellationOutbox {
   /// Sends nothing at all while the backend has asked to be left alone
   /// (see [BackendBusy]), with [retryNow] or without: the customer coming
   /// back to the app is no reason to ask a backend earlier than it wants
-  /// to be asked. Such a flush does not count as one with [retryNow].
+  /// to be asked. Such a flush does not count as one with [retryNow]. It
+  /// makes no difference which request got that answer, a cancellation or
+  /// one of the repository's.
   Future<void> flush({bool retryNow = false}) async {
-    if (_isLeftAlone()) return;
+    if (_pause.remaining != null) return;
     await _outbox.flush(retryNow: retryNow && _mayRetryNow());
-  }
-
-  bool _isLeftAlone() {
-    final until = _busyUntil;
-    if (until == null) return false;
-    final now = _now();
-    // Further away than the longest wait: the clock was set back. It must
-    // not keep the cancellations here for longer than the backend asked.
-    if (now.isBefore(until) && until.difference(now) <= longestWait) {
-      return true;
-    }
-    _busyUntil = null;
-    return false;
   }
 
   bool _mayRetryNow() {
@@ -135,10 +125,7 @@ class CancellationOutbox {
       // as a failed attempt and tries again later.
       await _dataSource.cancelBooking(bookingId);
     } on BackendBusy catch (busy) {
-      final wait = busy.retryAfter > longestWait
-          ? longestWait
-          : busy.retryAfter;
-      _busyUntil = _now().add(wait);
+      final wait = _pause.start(busy.retryAfter);
       // The outbox keeps the time with the cancellation, so it also holds
       // after a restart; the attempt counts like any other failed one.
       return SendResult.retryAfter(wait, 'The backend is busy');

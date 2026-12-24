@@ -2,6 +2,7 @@ import 'package:booking_app/features/booking/data/datasources/booking_data_sourc
 import 'package:booking_app/features/booking/data/local/bookings_cache.dart';
 import 'package:booking_app/features/booking/data/local/slots_cache.dart';
 import 'package:booking_app/features/booking/data/repositories/booking_repository_impl.dart';
+import 'package:booking_app/features/booking/data/sync/backend_pause.dart';
 import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
@@ -48,17 +49,23 @@ BookingRepositoryImpl _repositoryOn(
   BookingsCache? cache,
   SlotsCache? slotsCache,
   DateTime Function() now = DateTime.now,
-}) => BookingRepositoryImpl(
-  dataSource,
-  CancellationOutbox(
+}) {
+  // One pause for both, as the service locator wires it.
+  final pause = BackendPause(now: now);
+  return BookingRepositoryImpl(
     dataSource,
-    store: store ?? InMemoryOutboxStore(),
+    CancellationOutbox(
+      dataSource,
+      store: store ?? InMemoryOutboxStore(),
+      pause: pause,
+      now: now,
+    ),
+    cache ?? InMemoryBookingsCache(),
+    slotsCache ?? InMemorySlotsCache(),
+    pause,
     now: now,
-  ),
-  cache ?? InMemoryBookingsCache(),
-  slotsCache ?? InMemorySlotsCache(),
-  now: now,
-);
+  );
+}
 
 final _from = DateTime(2026, 12, 8, 9, 15);
 final _to = DateTime(2026, 12, 15, 9, 15);
@@ -299,11 +306,14 @@ void main() {
       when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
         if (busy) throw const BackendBusy(Duration(minutes: 2));
       });
+      // The list was on screen when the customer cancelled.
+      expect(await listedIds(), ['bkg-7', 'bkg-8']);
 
       expect(
         await repository.cancel('bkg-7'),
         CancelOutcome.waitingForConnection,
       );
+      // From the copy now: the backend has asked for two minutes.
       expect(await listedIds(), ['bkg-8']);
 
       // Back in the app a minute later: too early for this backend.
@@ -869,6 +879,249 @@ void main() {
       await repository.book('svc-1', ten);
 
       expect(await slotsCache.read('svc-1'), isNull);
+    });
+  });
+
+  group('a busy backend', () {
+    // A Monday evening.
+    final loadedAt = DateTime(2026, 12, 7, 18, 5);
+    final ten = DateTime(2026, 12, 8, 10);
+    const twoMinutes = Duration(minutes: 2);
+
+    final bookingsPayload = <Map<String, Object?>>[
+      {
+        'id': 'bkg-7',
+        'service_id': 'svc-1',
+        'start': ten.toUtc().toIso8601String(),
+      },
+    ];
+    final slotsPayload = <Map<String, Object?>>[
+      {'start': ten.toUtc().toIso8601String(), 'is_taken': false},
+    ];
+
+    late DateTime now;
+    late bool busy;
+
+    /// Answers [answer], or that the backend is busy for two minutes while
+    /// [busy] is set.
+    Future<T> Function(Invocation) unlessBusy<T>(T answer) => (_) async {
+      if (busy) throw const BackendBusy(twoMinutes);
+      return answer;
+    };
+
+    setUp(() {
+      now = loadedAt;
+      busy = false;
+      repository = _repositoryOn(dataSource, now: () => now);
+      when(dataSource.fetchBookings).thenAnswer(unlessBusy(bookingsPayload));
+      when(() => dataSource.fetchSlots('svc-1', from: _from, to: _to))
+          .thenAnswer(unlessBusy(slotsPayload));
+      when(() => dataSource.cancelBooking(any()))
+          .thenAnswer(unlessBusy<void>(null));
+      when(() => dataSource.createBooking('svc-1', ten))
+          .thenAnswer(unlessBusy(bookingsPayload.single));
+      when(() => dataSource.rescheduleBooking('bkg-7', ten))
+          .thenAnswer(unlessBusy(bookingsPayload.single));
+    });
+
+    int bookingsRequests() => verify(dataSource.fetchBookings).callCount;
+
+    int slotsRequests() =>
+        verify(() => dataSource.fetchSlots('svc-1', from: _from, to: _to))
+            .callCount;
+
+    /// Lets one request for the bookings meet a busy backend. After it the
+    /// backend would answer again, but has asked for two minutes.
+    Future<void> meetBusyBackend() async {
+      busy = true;
+      await expectLater(
+        repository.getBookings(),
+        throwsA(isA<BookingException>()),
+      );
+      busy = false;
+      expect(bookingsRequests(), 1);
+    }
+
+    test('shows the bookings of the last load', () async {
+      await repository.getBookings();
+      busy = true;
+      now = now.add(const Duration(hours: 1));
+
+      final snapshot = await repository.getBookings();
+
+      expect(snapshot.bookings.single.id, 'bkg-7');
+      expect(snapshot.savedAt, loadedAt);
+    });
+
+    test('is not asked for the bookings again before the time it asked for '
+        'is over', () async {
+      await repository.getBookings();
+      busy = true;
+      await repository.getBookings();
+      busy = false;
+      expect(bookingsRequests(), 2);
+
+      // "Try again" a minute later: still the copy, without a request.
+      now = now.add(const Duration(minutes: 1));
+      expect((await repository.getBookings()).savedAt, loadedAt);
+      verifyNever(dataSource.fetchBookings);
+
+      now = now.add(const Duration(minutes: 1));
+      expect((await repository.getBookings()).savedAt, isNull);
+      expect(bookingsRequests(), 1);
+    });
+
+    test('without a copy the load fails, and fails without a request until '
+        'the time is over', () async {
+      await meetBusyBackend();
+
+      now = now.add(const Duration(seconds: 119));
+      await expectLater(
+        repository.getBookings(),
+        throwsA(
+          isA<BookingException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<BackendBusy>().having(
+              (busy) => busy.retryAfter,
+              'retryAfter',
+              const Duration(seconds: 1),
+            ),
+          ),
+        ),
+      );
+      verifyNever(dataSource.fetchBookings);
+
+      now = now.add(const Duration(seconds: 1));
+      expect((await repository.getBookings()).bookings, hasLength(1));
+    });
+
+    test('shows the free times of the last load and does not ask again '
+        'before the time is over', () async {
+      await repository.getSlots('svc-1', from: _from, to: _to);
+      busy = true;
+      final copy = await repository.getSlots('svc-1', from: _from, to: _to);
+      busy = false;
+      expect(copy.savedAt, loadedAt);
+      expect(slotsRequests(), 2);
+
+      now = now.add(const Duration(minutes: 1));
+      final again = await repository.getSlots('svc-1', from: _from, to: _to);
+      expect(again.savedAt, loadedAt);
+      verifyNever(() => dataSource.fetchSlots('svc-1', from: _from, to: _to));
+
+      now = now.add(const Duration(minutes: 1));
+      final fresh = await repository.getSlots('svc-1', from: _from, to: _to);
+      expect(fresh.savedAt, isNull);
+      expect(slotsRequests(), 1);
+    });
+
+    test('has asked every kind of request to stay away, not only the one '
+        'that got the answer', () async {
+      await meetBusyBackend();
+
+      await expectLater(
+        repository.getSlots('svc-1', from: _from, to: _to),
+        throwsA(isA<BookingException>()),
+      );
+      await expectLater(
+        repository.book('svc-1', ten),
+        throwsA(isA<BookingException>()),
+      );
+      await expectLater(
+        repository.reschedule('bkg-7', ten),
+        throwsA(isA<BookingException>()),
+      );
+
+      verifyNever(() => dataSource.fetchSlots('svc-1', from: _from, to: _to));
+      verifyNever(() => dataSource.createBooking(any(), any()));
+      verifyNever(() => dataSource.rescheduleBooking(any(), any()));
+    });
+
+    test('a cancellation made meanwhile is kept, and sent when the time is '
+        'over', () async {
+      await meetBusyBackend();
+
+      expect(
+        await repository.cancel('bkg-7'),
+        CancelOutcome.waitingForConnection,
+      );
+      // Coming back to the app does not send it earlier.
+      expect(await repository.sendUnsentCancellations(retryNow: true), 1);
+      verifyNever(() => dataSource.cancelBooking(any()));
+
+      now = now.add(twoMinutes);
+      expect(await repository.sendUnsentCancellations(), 0);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
+    test('a busy answer to a cancellation holds the loads back '
+        'too', () async {
+      await repository.getBookings();
+      busy = true;
+      await repository.cancel('bkg-7');
+      busy = false;
+      clearInteractions(dataSource);
+
+      expect((await repository.getBookings()).savedAt, loadedAt);
+      verifyNever(dataSource.fetchBookings);
+    });
+
+    for (final (name, request) in [
+      ('booking', (BookingRepositoryImpl r) => r.book('svc-1', ten)),
+      (
+        'moving a booking',
+        (BookingRepositoryImpl r) => r.reschedule('bkg-7', ten),
+      ),
+    ]) {
+      test('$name fails at a busy backend like without a connection, and '
+          'starts the time as well', () async {
+        busy = true;
+        await expectLater(
+          request(repository),
+          throwsA(isA<BookingException>()),
+        );
+        busy = false;
+
+        await expectLater(
+          repository.getBookings(),
+          throwsA(isA<BookingException>()),
+        );
+        verifyNever(dataSource.fetchBookings);
+
+        // When the time is over the same request goes through.
+        now = now.add(twoMinutes);
+        expect((await request(repository)).id, 'bkg-7');
+      });
+    }
+
+    test('is asked again after 15 minutes when it asked for more', () async {
+      when(dataSource.fetchBookings).thenAnswer((_) async {
+        if (busy) throw const BackendBusy(Duration(days: 1));
+        return bookingsPayload;
+      });
+      await meetBusyBackend();
+
+      now = now.add(BackendPause.longest - const Duration(seconds: 1));
+      await expectLater(
+        repository.getBookings(),
+        throwsA(isA<BookingException>()),
+      );
+      verifyNever(dataSource.fetchBookings);
+
+      now = now.add(const Duration(seconds: 1));
+      expect((await repository.getBookings()).bookings, hasLength(1));
+    });
+
+    test('a backend that cannot be reached starts no such time', () async {
+      when(dataSource.fetchBookings).thenThrow(Exception('offline'));
+      await expectLater(
+        repository.getBookings(),
+        throwsA(isA<BookingException>()),
+      );
+
+      when(dataSource.fetchBookings).thenAnswer((_) async => bookingsPayload);
+      expect((await repository.getBookings()).bookings, hasLength(1));
     });
   });
 
