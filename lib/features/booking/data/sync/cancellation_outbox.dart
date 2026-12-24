@@ -14,16 +14,17 @@ import '../datasources/booking_data_source.dart';
 /// the same booking twice does not queue a second request.
 class CancellationOutbox {
   CancellationOutbox(
-    BookingDataSource dataSource, {
+    this._dataSource, {
     required OutboxStore store,
     DateTime Function() now = DateTime.now,
-  }) : _now = now,
-       _outbox = Outbox(
-         store: store,
-         send: (entry) => _send(dataSource, entry),
-         maxAttempts: maxAttempts,
-         now: now,
-       );
+  }) : _now = now {
+    _outbox = Outbox(
+      store: store,
+      send: _send,
+      maxAttempts: maxAttempts,
+      now: now,
+    );
+  }
 
   /// After this many failed attempts a cancellation is given up and the
   /// booking is listed again: better visible and cancellable once more than
@@ -38,12 +39,25 @@ class CancellationOutbox {
   /// cancellation would be given up long before the connection is back.
   static const Duration retryNowEvery = Duration(minutes: 1);
 
+  /// The longest time a busy backend is left alone, whatever it asked for.
+  ///
+  /// The business keeps the time free for the customer until the
+  /// cancellation arrives, so a backend that says "come back tomorrow" is
+  /// asked again after this time all the same.
+  static const Duration longestWait = Duration(minutes: 15);
+
   static const String _type = 'booking.cancel';
   static const String _bookingId = 'booking_id';
 
-  final Outbox _outbox;
+  final BookingDataSource _dataSource;
+  late final Outbox _outbox;
   final DateTime Function() _now;
   DateTime? _lastRetryNow;
+
+  /// Set while the backend has asked to be left alone, see [BackendBusy].
+  /// Not kept over a restart: the waiting time of each cancellation is, in
+  /// the store, and an ordinary flush goes by that.
+  DateTime? _busyUntil;
 
   /// Keeps the cancellation of the booking with [bookingId] for delivery.
   Future<void> add(String bookingId) => _outbox.add(
@@ -61,8 +75,28 @@ class CancellationOutbox {
   /// reason to think a request gets through now, such as the customer
   /// coming back to the app. Not more often than every [retryNowEvery]: in
   /// between, a flush with [retryNow] is an ordinary one.
-  Future<void> flush({bool retryNow = false}) =>
-      _outbox.flush(retryNow: retryNow && _mayRetryNow());
+  ///
+  /// Sends nothing at all while the backend has asked to be left alone
+  /// (see [BackendBusy]), with [retryNow] or without: the customer coming
+  /// back to the app is no reason to ask a backend earlier than it wants
+  /// to be asked. Such a flush does not count as one with [retryNow].
+  Future<void> flush({bool retryNow = false}) async {
+    if (_isLeftAlone()) return;
+    await _outbox.flush(retryNow: retryNow && _mayRetryNow());
+  }
+
+  bool _isLeftAlone() {
+    final until = _busyUntil;
+    if (until == null) return false;
+    final now = _now();
+    // Further away than the longest wait: the clock was set back. It must
+    // not keep the cancellations here for longer than the backend asked.
+    if (now.isBefore(until) && until.difference(now) <= longestWait) {
+      return true;
+    }
+    _busyUntil = null;
+    return false;
+  }
 
   bool _mayRetryNow() {
     final now = _now();
@@ -91,17 +125,24 @@ class CancellationOutbox {
       if (entry.payload[_bookingId] case final String id) id,
   };
 
-  static Future<SendResult> _send(
-    BookingDataSource dataSource,
-    OutboxEntry entry,
-  ) async {
+  Future<SendResult> _send(OutboxEntry entry) async {
     final bookingId = entry.payload[_bookingId];
     if (bookingId is! String) {
       return const SendResult.discard('No booking id in the entry');
     }
-    // Throws when the backend cannot be reached; the outbox counts that as
-    // a failed attempt and tries again later.
-    await dataSource.cancelBooking(bookingId);
+    try {
+      // Throws when the backend cannot be reached; the outbox counts that
+      // as a failed attempt and tries again later.
+      await _dataSource.cancelBooking(bookingId);
+    } on BackendBusy catch (busy) {
+      final wait = busy.retryAfter > longestWait
+          ? longestWait
+          : busy.retryAfter;
+      _busyUntil = _now().add(wait);
+      // The outbox keeps the time with the cancellation, so it also holds
+      // after a restart; the attempt counts like any other failed one.
+      return SendResult.retryAfter(wait, 'The backend is busy');
+    }
     return const SendResult.done();
   }
 }

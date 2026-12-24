@@ -291,6 +291,32 @@ void main() {
       expect(await listedIds(), ['bkg-8']);
     });
 
+    test('waits as well when the backend is busy, and is sent when the '
+        'time it asked for is over', () async {
+      var now = DateTime(2026, 12, 7, 9);
+      repository = _repositoryOn(dataSource, now: () => now);
+      var busy = true;
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+        if (busy) throw const BackendBusy(Duration(minutes: 2));
+      });
+
+      expect(
+        await repository.cancel('bkg-7'),
+        CancelOutcome.waitingForConnection,
+      );
+      expect(await listedIds(), ['bkg-8']);
+
+      // Back in the app a minute later: too early for this backend.
+      busy = false;
+      now = now.add(const Duration(minutes: 1));
+      expect(await repository.sendUnsentCancellations(retryNow: true), 1);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+
+      now = now.add(const Duration(minutes: 1));
+      expect(await repository.sendUnsentCancellations(), 0);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
     test('is sent later, once, when the connection is back', () async {
       var now = DateTime(2026, 12, 7, 9);
       repository = _repositoryOn(dataSource, now: () => now);
