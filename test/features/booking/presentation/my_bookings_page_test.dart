@@ -447,6 +447,48 @@ void main() {
       );
     });
 
+    testWidgets('a busy server is not called a missing connection', (
+      tester,
+    ) async {
+      when(() => cubit.load(retryNow: any(named: 'retryNow')))
+          .thenAnswer((_) async {});
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(_bookings, savedAt: savedAt, backendBusy: true),
+      );
+
+      expect(
+        find.text(
+          'The server is busy right now. These are your bookings as of '
+          'Mon, Dec 7, 6:05\u202fPM.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('No connection'), findsNothing);
+      expect(find.text('Wash'), findsOneWidget);
+
+      // Same button; whether a request goes out is for the repository.
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+      verify(() => cubit.load(retryNow: true)).called(1);
+    });
+
+    testWidgets('says so in German as well', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(_bookings, savedAt: savedAt, backendBusy: true),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          'Der Server ist gerade ausgelastet. Stand der Buchungen: '
+          'Mo., 7. Dez., 18:05 Uhr.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Keine Verbindung'), findsNothing);
+    });
+
     testWidgets('loads again on "Try again"', (tester) async {
       when(() => cubit.load(retryNow: any(named: 'retryNow')))
           .thenAnswer((_) async {});
