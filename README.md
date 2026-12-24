@@ -33,6 +33,7 @@ status table below is kept honest: only ticked items are in the repository.
 | A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
+| The two lists of free times (booking and moving) say the same above their saved copy | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -402,10 +403,14 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   the time, not a reason type: there are two reasons, and the screen only
   picks a sentence. The button stays "Try again" and stays enabled; the
   repository decides whether a request goes out, and a note that counted
-  down the pause would promise more than a 15-minute cut can keep. Not
-  done yet: the two lists of free times still say "No connection." at a
-  busy backend, and the note about unsent cancellations still says "as
-  soon as you are online again".
+  down the pause would promise more than a 15-minute cut can keep. The
+  two lists of free times do the same: `SlotsSnapshot.backendBusy` reaches
+  `AvailableSlotsLoaded` and, as `slotsBackendBusy`, the state of the
+  screen that moves a booking, and `SavedSlotsNote` reads "The server is
+  busy right now. These times were free on ...". The second half of the
+  sentence stays, because it is true for both reasons: a time in a copy
+  may be taken by now. Not done yet: the note about unsent cancellations
+  still says "as soon as you are online again".
 - **"Try again" on the note about unsent cancellations, and the list
   follows when one leaves the outbox.** A customer who sees "will be sent
   as soon as you are online again" and knows they are online had nothing to

@@ -14,17 +14,26 @@ final class AvailableSlotsLoading extends AvailableSlotsState {
 /// The schedule was loaded. [slots] is sorted by start time and is empty
 /// when nothing is free.
 final class AvailableSlotsLoaded extends AvailableSlotsState {
-  const AvailableSlotsLoaded(this.slots, {this.savedAt});
+  const AvailableSlotsLoaded(
+    this.slots, {
+    this.savedAt,
+    this.backendBusy = false,
+  });
 
   final List<TimeSlot> slots;
 
   /// Null when [slots] is what the backend says now. Otherwise there was no
-  /// connection, and [slots] is what was free when the times were last
-  /// loaded, at this moment.
+  /// connection or the backend was busy, and [slots] is what was free when
+  /// the times were last loaded, at this moment.
   final DateTime? savedAt;
 
+  /// True when [slots] is the saved copy because the backend asked to be
+  /// left alone, not because it could not be reached. False while
+  /// [savedAt] is null.
+  final bool backendBusy;
+
   @override
-  List<Object?> get props => [slots, savedAt];
+  List<Object?> get props => [slots, savedAt, backendBusy];
 }
 
 final class AvailableSlotsFailure extends AvailableSlotsState {

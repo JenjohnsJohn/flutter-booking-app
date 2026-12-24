@@ -40,6 +40,7 @@ final class RescheduleBookingReady extends RescheduleBookingState {
     required this.upcoming,
     required this.slots,
     this.slotsSavedAt,
+    this.slotsBackendBusy = false,
     this.movingTo,
     this.problem,
   });
@@ -51,9 +52,14 @@ final class RescheduleBookingReady extends RescheduleBookingState {
   final List<TimeSlot> slots;
 
   /// Null when [slots] is what the backend says now. Otherwise there was no
-  /// connection, and [slots] is what was free when the times were last
-  /// loaded, at this moment.
+  /// connection or the backend was busy, and [slots] is what was free when
+  /// the times were last loaded, at this moment.
   final DateTime? slotsSavedAt;
+
+  /// True when [slots] is the saved copy because the backend asked to be
+  /// left alone, not because it could not be reached. False while
+  /// [slotsSavedAt] is null.
+  final bool slotsBackendBusy;
 
   /// The time the booking is being moved to right now, if any.
   final DateTime? movingTo;
@@ -62,7 +68,14 @@ final class RescheduleBookingReady extends RescheduleBookingState {
   final RescheduleProblem? problem;
 
   @override
-  List<Object?> get props => [upcoming, slots, slotsSavedAt, movingTo, problem];
+  List<Object?> get props => [
+    upcoming,
+    slots,
+    slotsSavedAt,
+    slotsBackendBusy,
+    movingTo,
+    problem,
+  ];
 }
 
 /// The booking was moved. [booking] carries the new time.

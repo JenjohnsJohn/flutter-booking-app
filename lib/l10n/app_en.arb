@@ -132,6 +132,20 @@
       }
     }
   },
+  "slotsSavedBusy": "The server is busy right now. These times were free on {day}, {time}; some may be taken by now.",
+  "@slotsSavedBusy": {
+    "description": "Shown above the list of free times when the server was reached but asked the app to come back later, and the list is the copy kept on the device. Not a connection problem on the customer's side. Day and time say when the times were last loaded from the server; a retry button follows.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "MMMEd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
   "slotDay": "{day}",
   "@slotDay": {
     "description": "Heading above the free times of one day: weekday and full date.",

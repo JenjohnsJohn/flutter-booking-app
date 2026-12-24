@@ -22,18 +22,16 @@ class GetAvailableSlots {
   /// The clock. A parameter so tests can fix the current time.
   final DateTime Function() _now;
 
-  /// Without a connection the times come from the copy on the device, and
-  /// [SlotsSnapshot.savedAt] says from when it is.
+  /// Without a connection, or while the backend is busy, the times come
+  /// from the copy on the device; [SlotsSnapshot.savedAt] says from when it
+  /// is and [SlotsSnapshot.backendBusy] which of the two it was.
   ///
   /// Throws a [BookingException] when the schedule cannot be loaded.
   Future<SlotsSnapshot> call(String serviceId) async {
     final earliest = _now().add(leadTime);
     final latest = earliest.add(const Duration(days: windowDays));
-    final SlotsSnapshot(:slots, :savedAt) = await _repository.getSlots(
-      serviceId,
-      from: earliest,
-      to: latest,
-    );
+    final SlotsSnapshot(:slots, :savedAt, :backendBusy) = await _repository
+        .getSlots(serviceId, from: earliest, to: latest);
     return SlotsSnapshot(
       slots
           .where(
@@ -45,6 +43,7 @@ class GetAvailableSlots {
           .toList()
         ..sort((a, b) => a.start.compareTo(b.start)),
       savedAt: savedAt,
+      backendBusy: backendBusy,
     );
   }
 }

@@ -30,12 +30,14 @@ RescheduleBookingReady _ready({
   String? serviceName = 'Wash',
   List<TimeSlot>? slots,
   DateTime? slotsSavedAt,
+  bool slotsBackendBusy = false,
   DateTime? movingTo,
   RescheduleProblem? problem,
 }) => RescheduleBookingReady(
   upcoming: UpcomingBooking(booking: _wash, serviceName: serviceName),
   slots: slots ?? [_wednesdayNine, _wednesdayTen],
   slotsSavedAt: slotsSavedAt,
+  slotsBackendBusy: slotsBackendBusy,
   movingTo: movingTo,
   problem: problem,
 );
@@ -238,6 +240,25 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.text('10:00\u202fAM'), findsOneWidget);
+    });
+
+    testWidgets('a busy server is not called a missing connection', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        _ready(slotsSavedAt: savedAt, slotsBackendBusy: true),
+      );
+
+      expect(
+        find.text(
+          'The server is busy right now. These times were free on '
+          'Mon, Dec 7, 6:05\u202fPM; some may be taken by now.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('No connection'), findsNothing);
       expect(find.text('10:00\u202fAM'), findsOneWidget);
     });
 

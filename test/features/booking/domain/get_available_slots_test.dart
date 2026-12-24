@@ -22,14 +22,21 @@ void main() {
     getAvailableSlots = GetAvailableSlots(repository, now: () => _now);
   });
 
-  void givenSlots(List<TimeSlot> slots, {DateTime? savedAt}) {
+  void givenSlots(
+    List<TimeSlot> slots, {
+    DateTime? savedAt,
+    bool backendBusy = false,
+  }) {
     when(
       () => repository.getSlots(
         any(),
         from: any(named: 'from'),
         to: any(named: 'to'),
       ),
-    ).thenAnswer((_) async => SlotsSnapshot(slots, savedAt: savedAt));
+    ).thenAnswer(
+      (_) async =>
+          SlotsSnapshot(slots, savedAt: savedAt, backendBusy: backendBusy),
+    );
   }
 
   test('asks for one week, starting after the lead time', () async {
@@ -95,6 +102,36 @@ void main() {
     expect(
       await getAvailableSlots('svc-1'),
       SlotsSnapshot([tuesdayTen], savedAt: savedAt),
+    );
+  });
+
+  test(
+    'passes on that the copy is shown because the backend is busy',
+    () async {
+      final savedAt = DateTime(2026, 12, 7, 18, 5);
+      final tuesdayTen = TimeSlot(start: DateTime(2026, 12, 8, 10));
+      givenSlots([tuesdayTen], savedAt: savedAt, backendBusy: true);
+
+      expect(
+        await getAvailableSlots('svc-1'),
+        SlotsSnapshot([tuesdayTen], savedAt: savedAt, backendBusy: true),
+      );
+    },
+  );
+
+  test('a snapshot cannot say "busy" without a copy', () {
+    expect(
+      () => SlotsSnapshot(const [], backendBusy: true),
+      throwsA(isA<AssertionError>()),
+    );
+  });
+
+  test('two snapshots that differ only in the reason are not equal', () {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    expect(
+      SlotsSnapshot(const [], savedAt: savedAt, backendBusy: true),
+      isNot(SlotsSnapshot(const [], savedAt: savedAt)),
     );
   });
 
