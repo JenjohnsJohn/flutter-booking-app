@@ -30,6 +30,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Unsent cancellations survive a restart (outbox in a file) | done |
 | Unsent cancellations are sent when the app comes back to the foreground; the note follows the outbox | done |
 | "Try again" on the note about unsent cancellations; a cancellation that was given up brings its booking back without a reload | done |
+| A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -358,6 +359,21 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   waiting time is skipped once a minute at most; another return within
   that minute sends only what is due. Opening "My bookings" does not skip
   it, that happens too often to be a sign of a new connection.
+- **A busy backend is left alone for as long as it asks, and no longer
+  than 15 minutes.** A backend that answers 429 or 503 with `Retry-After`
+  has said when the next request is welcome. The data source reports that
+  as `BackendBusy` with the time, and the sender passes it to the outbox
+  (`SendResult.retryAfter`, write_outbox 0.7.0), which keeps it with the
+  cancellation, so it also holds after a restart. Until the time is over
+  nothing is sent at all: not the other cancellations that wait, and not on
+  coming back to the app or on "Try again" either, the two places that
+  otherwise skip a waiting time. The customer being back is a reason to
+  think the phone has a connection again; it says nothing about a backend
+  that has asked for a pause. Such a flush is not counted as the early
+  attempt of that minute. The time is cut at 15 minutes: the business keeps
+  the appointment free until the cancellation arrives, so "come back
+  tomorrow" is not followed. The attempt counts towards the 20 like any
+  failed one. The sample data source is never busy; the tests are.
 - **"Try again" on the note about unsent cancellations, and the list
   follows when one leaves the outbox.** A customer who sees "will be sent
   as soon as you are online again" and knows they are online had nothing to
