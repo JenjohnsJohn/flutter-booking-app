@@ -11,6 +11,7 @@ void main() {
   late CancellationOutbox outbox;
   late DateTime now;
   late bool online;
+  late Duration? busyFor;
 
   int requestsFor(String bookingId) =>
       verify(() => dataSource.cancelBooking(bookingId)).callCount;
@@ -19,7 +20,9 @@ void main() {
     dataSource = _MockBookingDataSource();
     now = DateTime(2026, 12, 23, 9);
     online = false;
+    busyFor = null;
     when(() => dataSource.cancelBooking(any())).thenAnswer((_) async {
+      if (busyFor case final wait?) throw BackendBusy(wait);
       if (!online) throw Exception('offline');
     });
     outbox = CancellationOutbox(
@@ -124,6 +127,169 @@ void main() {
       await outbox.flush(retryNow: true);
 
       expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+  });
+
+  group('a backend that asks to be left alone', () {
+    /// Keeps a cancellation and tries it once; the backend answers that it
+    /// is busy for [wait].
+    Future<void> cancelAtBusyBackend(String bookingId, Duration wait) async {
+      busyFor = wait;
+      await outbox.add(bookingId);
+      await outbox.flush();
+      expect(requestsFor(bookingId), 1);
+      busyFor = null;
+      online = true;
+    }
+
+    test('keeps the cancellation', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+    });
+
+    test('is not asked again before that time is over, although the usual '
+        'wait after one failure is', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      now = now.add(const Duration(seconds: 29));
+      await outbox.flush();
+
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+    });
+
+    test('is asked again when that time is over', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      now = now.add(const Duration(seconds: 30));
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('is not asked earlier by an ordinary flush after a restart: the '
+        'time is kept with the cancellation', () async {
+      final store = InMemoryOutboxStore();
+      outbox = CancellationOutbox(dataSource, store: store, now: () => now);
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      final afterRestart = CancellationOutbox(
+        dataSource,
+        store: store,
+        now: () => now,
+      );
+      now = now.add(const Duration(seconds: 29));
+      await afterRestart.flush();
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+
+      now = now.add(const Duration(seconds: 1));
+      await afterRestart.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(await afterRestart.pendingBookingIds(), isEmpty);
+    });
+
+    test('is not asked earlier with retryNow either', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      now = now.add(const Duration(seconds: 29));
+      await outbox.flush(retryNow: true);
+
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+    });
+
+    test('a flush with retryNow that sent nothing does not start the '
+        'minute', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+      await outbox.flush(retryNow: true);
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+
+      // The time is over and the backend is gone: an ordinary failure,
+      // after which the cancellation waits for its next turn.
+      now = now.add(const Duration(seconds: 30));
+      online = false;
+      await outbox.flush();
+      expect(requestsFor('bkg-7'), 1);
+
+      // A second later the customer is back, well within a minute of the
+      // flush that sent nothing. No early attempt was made so far, so this
+      // one is allowed.
+      now = now.add(const Duration(seconds: 1));
+      online = true;
+      await outbox.flush(retryNow: true);
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('another cancellation made meanwhile is kept and not sent', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      await outbox.add('bkg-8');
+      await outbox.flush();
+
+      verifyNever(() => dataSource.cancelBooking(any()));
+      expect(await outbox.pendingBookingIds(), {'bkg-7', 'bkg-8'});
+
+      now = now.add(const Duration(seconds: 30));
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(requestsFor('bkg-8'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('is asked again after the longest wait when it asked for '
+        'more', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(days: 1));
+
+      now = now.add(
+        CancellationOutbox.longestWait - const Duration(seconds: 1),
+      );
+      await outbox.flush();
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+
+      now = now.add(const Duration(seconds: 1));
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('a wait of zero is an ordinary failure', () async {
+      await cancelAtBusyBackend('bkg-7', Duration.zero);
+
+      await outbox.flush(retryNow: true);
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('a clock that was set back does not keep the cancellation '
+        'here', () async {
+      await cancelAtBusyBackend('bkg-7', const Duration(seconds: 30));
+
+      now = now.subtract(const Duration(hours: 1));
+      await outbox.flush(retryNow: true);
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('counts as a failed attempt: the cancellation is given up after '
+        'the usual number', () async {
+      busyFor = const Duration(seconds: 1);
+      await outbox.add('bkg-7');
+      for (var i = 0; i < CancellationOutbox.maxAttempts; i++) {
+        await outbox.flush();
+        now = now.add(const Duration(hours: 1));
+      }
+
+      expect(requestsFor('bkg-7'), CancellationOutbox.maxAttempts);
       expect(await outbox.pendingBookingIds(), isEmpty);
     });
   });
