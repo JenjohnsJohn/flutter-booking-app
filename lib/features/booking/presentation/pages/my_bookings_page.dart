@@ -88,7 +88,9 @@ class _BookingList extends StatelessWidget {
         if (problem != null) ProblemNote(text: problem),
         if (state.savedAt case final savedAt?)
           OfflineNote.withRetry(
-            text: l10n.bookingsSaved(savedAt, savedAt),
+            text: state.backendBusy
+                ? l10n.bookingsSavedBusy(savedAt, savedAt)
+                : l10n.bookingsSaved(savedAt, savedAt),
             margin: _noteMargin,
             // Not while a cancellation runs: loading would drop its result.
             onRetry: state.isBusy
