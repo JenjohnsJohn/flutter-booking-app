@@ -1,4 +1,5 @@
 import 'package:booking_app/features/booking/data/datasources/booking_data_source.dart';
+import 'package:booking_app/features/booking/data/sync/backend_pause.dart';
 import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -278,6 +279,45 @@ void main() {
 
       expect(requestsFor('bkg-7'), 1);
       expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('a pause that another request started holds the cancellations '
+        'back as well', () async {
+      final pause = BackendPause(now: () => now);
+      outbox = CancellationOutbox(
+        dataSource,
+        store: InMemoryOutboxStore(),
+        pause: pause,
+        now: () => now,
+      );
+      online = true;
+      pause.start(const Duration(seconds: 30));
+
+      await outbox.add('bkg-7');
+      await outbox.flush(retryNow: true);
+      verifyNever(() => dataSource.cancelBooking(any()));
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+
+      now = now.add(const Duration(seconds: 30));
+      await outbox.flush();
+      expect(requestsFor('bkg-7'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('a busy answer to a cancellation starts the pause it was given, '
+        'for the time that is kept with the cancellation', () async {
+      final pause = BackendPause(now: () => now);
+      outbox = CancellationOutbox(
+        dataSource,
+        store: InMemoryOutboxStore(),
+        pause: pause,
+        now: () => now,
+      );
+      expect(pause.remaining, isNull);
+
+      await cancelAtBusyBackend('bkg-7', const Duration(days: 1));
+
+      expect(pause.remaining, BackendPause.longest);
     });
 
     test('counts as a failed attempt: the cancellation is given up after '
