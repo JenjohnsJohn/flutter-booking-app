@@ -218,6 +218,12 @@ final _cases = <_Case>[
     ),
   ),
   _Case(
+    'my bookings, saved copy while the server is busy',
+    () => _bookings(
+      MyBookingsLoaded(_upcoming, savedAt: _savedAt, backendBusy: true),
+    ),
+  ),
+  _Case(
     'my bookings, unsent cancellations',
     () => _bookings(MyBookingsLoaded(_upcoming, unsentCancellations: 1)),
   ),
