@@ -6,6 +6,7 @@ import '../../features/booking/data/datasources/booking_data_source.dart';
 import '../../features/booking/data/local/bookings_cache.dart';
 import '../../features/booking/data/local/slots_cache.dart';
 import '../../features/booking/data/repositories/booking_repository_impl.dart';
+import '../../features/booking/data/sync/backend_pause.dart';
 import '../../features/booking/data/sync/cancellation_outbox.dart';
 import '../../features/booking/domain/repositories/booking_repository.dart';
 import '../../features/booking/domain/usecases/book_slot.dart';
@@ -63,11 +64,16 @@ void configureDependencies(
     )
     ..registerLazySingleton<BookingDataSource>(InMemoryBookingDataSource.new)
     ..registerSingleton<OutboxStore>(cancellationStore ?? InMemoryOutboxStore())
-    ..registerLazySingleton(() => CancellationOutbox(sl(), store: sl()))
+    // One pause for the outbox and the repository: a busy answer to either
+    // holds both back.
+    ..registerLazySingleton(BackendPause.new)
+    ..registerLazySingleton(
+      () => CancellationOutbox(sl(), store: sl(), pause: sl()),
+    )
     ..registerSingleton<BookingsCache>(bookingsCache ?? InMemoryBookingsCache())
     ..registerSingleton<SlotsCache>(slotsCache ?? InMemorySlotsCache())
     ..registerLazySingleton<BookingRepository>(
-      () => BookingRepositoryImpl(sl(), sl(), sl(), sl()),
+      () => BookingRepositoryImpl(sl(), sl(), sl(), sl(), sl()),
     )
     // Domain
     ..registerFactory(() => GetBookableServices(sl()))
