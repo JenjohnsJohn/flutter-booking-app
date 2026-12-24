@@ -121,6 +121,56 @@ void main() {
       );
     });
 
+    testWidgets('a busy server is not called a missing connection', (
+      tester,
+    ) async {
+      when(() => cubit.load('svc-1')).thenAnswer((_) async {});
+      await pumpPage(
+        tester,
+        AvailableSlotsLoaded(
+          _loaded.slots,
+          savedAt: savedAt,
+          backendBusy: true,
+        ),
+      );
+
+      expect(
+        find.text(
+          'The server is busy right now. These times were free on '
+          'Mon, Dec 7, 6:05\u202fPM; some may be taken by now.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('No connection'), findsNothing);
+      expect(find.text('2:30\u202fPM'), findsOneWidget);
+
+      // Same button; whether a request goes out is for the repository.
+      await tester.tap(find.widgetWithText(TextButton, 'Try again'));
+      verify(() => cubit.load('svc-1')).called(1);
+    });
+
+    testWidgets('says that in German as well', (tester) async {
+      await pumpPage(
+        tester,
+        AvailableSlotsLoaded(
+          _loaded.slots,
+          savedAt: savedAt,
+          backendBusy: true,
+        ),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          'Der Server ist gerade ausgelastet. Diese Termine waren am '
+          'Mo., 7. Dez. um 18:05 Uhr frei; einige können inzwischen '
+          'vergeben sein.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Keine Verbindung'), findsNothing);
+    });
+
     testWidgets('a time can still be picked', (tester) async {
       await pumpPage(tester, saved);
 
