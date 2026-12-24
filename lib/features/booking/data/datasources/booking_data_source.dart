@@ -17,6 +17,9 @@ abstract interface class BookingDataSource {
 
   /// Cancels the booking with [bookingId]. Completes normally when there is
   /// no such booking, so a repeated request is harmless.
+  ///
+  /// Throws a [BackendBusy] when the backend answered but does not take the
+  /// request now. Any other exception means it could not be reached.
   Future<void> cancelBooking(String bookingId);
 
   /// Moves the booking with [bookingId] to [start] in one step and returns
@@ -41,6 +44,16 @@ class SlotConflict implements Exception {
 /// wired in).
 class BookingMissing implements Exception {
   const BookingMissing();
+}
+
+/// The backend answered but does not take the request right now, and said
+/// how long to stay away (an HTTP 429 or 503 with a `Retry-After` header
+/// once the real API is wired in). The sample data source never throws it.
+class BackendBusy implements Exception {
+  const BackendBusy(this.retryAfter);
+
+  /// How long the backend asked to be left alone.
+  final Duration retryAfter;
 }
 
 /// Sample schedule used until the backend is wired in: hourly slots from
