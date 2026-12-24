@@ -165,6 +165,7 @@ class _PickerState extends State<_Picker> {
         if (state.slotsSavedAt case final savedAt?)
           SavedSlotsNote(
             savedAt: savedAt,
+            backendBusy: state.slotsBackendBusy,
             // Not while a move runs: loading would drop its result.
             onRetry: isMoving ? null : widget.onRetry,
           ),
