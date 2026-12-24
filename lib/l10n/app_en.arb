@@ -206,6 +206,20 @@
       }
     }
   },
+  "bookingsSavedBusy": "The server is busy right now. These are your bookings as of {day}, {time}.",
+  "@bookingsSavedBusy": {
+    "description": "Shown above the list of appointments when the server was reached but asked the app to come back later, and the list is the copy kept on the device. Not a connection problem on the customer's side. Day and time say when the list was last loaded from the server; a retry button follows.",
+    "placeholders": {
+      "day": {
+        "type": "DateTime",
+        "format": "MMMEd"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
   "bookingServiceUnknown": "Booked service",
   "@bookingServiceUnknown": {
     "description": "Stands in for the name of the booked service in the list of appointments when the name is not known."
