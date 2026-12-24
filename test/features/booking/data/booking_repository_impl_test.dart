@@ -5,6 +5,7 @@ import 'package:booking_app/features/booking/data/repositories/booking_repositor
 import 'package:booking_app/features/booking/data/sync/backend_pause.dart';
 import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
+import 'package:booking_app/features/booking/domain/entities/slots_snapshot.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1051,6 +1052,35 @@ void main() {
       final fresh = await repository.getSlots('svc-1', from: _from, to: _to);
       expect(fresh.savedAt, isNull);
       expect(slotsRequests(), 1);
+    });
+
+    test('says the same about the free times: busy for the answer itself '
+        'and for a load the pause holds back, not when the backend cannot '
+        'be reached', () async {
+      Future<SlotsSnapshot> getSlots() =>
+          repository.getSlots('svc-1', from: _from, to: _to);
+
+      expect((await getSlots()).backendBusy, isFalse);
+      busy = true;
+      // The backend's own answer.
+      expect((await getSlots()).backendBusy, isTrue);
+      busy = false;
+      expect(slotsRequests(), 2);
+
+      // Not asked: the pause is on.
+      now = now.add(const Duration(minutes: 1));
+      final held = await getSlots();
+      expect(held.savedAt, loadedAt);
+      expect(held.backendBusy, isTrue);
+      verifyNever(() => dataSource.fetchSlots('svc-1', from: _from, to: _to));
+
+      // The pause is over, and now there is no connection.
+      now = now.add(const Duration(minutes: 1));
+      when(() => dataSource.fetchSlots('svc-1', from: _from, to: _to))
+          .thenThrow(Exception('offline'));
+      final offline = await getSlots();
+      expect(offline.savedAt, loadedAt);
+      expect(offline.backendBusy, isFalse);
     });
 
     test('has asked every kind of request to stay away, not only the one '
