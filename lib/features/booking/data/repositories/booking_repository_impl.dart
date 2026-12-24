@@ -70,7 +70,7 @@ class BookingRepositoryImpl implements BookingRepository {
         payload = await _ask(
           () => _dataSource.fetchSlots(serviceId, from: from, to: to),
         );
-      } on Exception {
+      } on Exception catch (error) {
         // Not reachable or busy. The copy on the device is the next best
         // answer; without one this is the failure it always was. The copy
         // covers the week that was asked for back then, so the caller sees
@@ -80,6 +80,7 @@ class BookingRepositoryImpl implements BookingRepository {
         return SlotsSnapshot(
           _slotsFromJson(copy.slots),
           savedAt: copy.savedAt.toLocal(),
+          backendBusy: error is BackendBusy,
         );
       }
       final snapshot = SlotsSnapshot(_slotsFromJson(payload));
