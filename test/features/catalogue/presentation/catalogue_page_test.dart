@@ -329,4 +329,103 @@ void main() {
     expect(find.text('Try again'), findsNothing);
     expect(find.byType(TextField).hitTestable(), findsOneWidget);
   });
+
+  group('the price of a service', () {
+    const service = Service(
+      id: 'svc-2',
+      name: 'Colour, cut and blow-dry with a long consultation',
+      duration: Duration(hours: 2, minutes: 30),
+      priceCents: 14900,
+    );
+
+    /// Pumps the list with [service] on a small phone, the text [scale]
+    /// times as large as the customer's system would have it.
+    Future<void> pumpScaled(WidgetTester tester, double scale) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      when(() => cubit.state).thenReturn(const CatalogueLoaded([service]));
+      await tester.pumpWidget(
+        MediaQuery.withClampedTextScaling(
+          minScaleFactor: scale,
+          maxScaleFactor: scale,
+          child: localizedApp(
+            home: BlocProvider<CatalogueCubit>.value(
+              value: cubit,
+              child: CataloguePage(
+                title: 'Booking',
+                onServiceSelected: selected.add,
+                onShowBookings: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('stands beside the name in the usual font', (tester) async {
+      await pumpScaled(tester, 1);
+
+      final name = tester.getRect(find.text(service.name));
+      final duration = tester.getRect(find.text('150 min'));
+      final price = tester.getRect(find.text('€149.00'));
+      expect(price.left, greaterThanOrEqualTo(name.right));
+      expect(price.left, greaterThanOrEqualTo(duration.right));
+      // Beside the two lines, not under them.
+      expect(price.top, lessThan(duration.bottom));
+    });
+
+    for (final scale in const [2.0, 3.0]) {
+      testWidgets('goes under the duration when the text is $scale times as '
+          'large', (tester) async {
+        await pumpScaled(tester, scale);
+
+        // A row that cannot be laid out is reported as an error.
+        expect(tester.takeException(), isNull);
+        final name = tester.getRect(find.text(service.name));
+        final duration = tester.getRect(find.text('150 min'));
+        final price = tester.getRect(find.text('€149.00'));
+        expect(price.top, greaterThanOrEqualTo(duration.bottom));
+        expect(price.left, duration.left);
+        expect(price.left, name.left);
+        expect(price.right, lessThanOrEqualTo(320));
+      });
+    }
+
+    testWidgets('belongs to the row that opens the service when it stands '
+        'under the duration', (tester) async {
+      await pumpScaled(tester, 3);
+
+      // The row is taller than what is left of the small screen.
+      await tester.ensureVisible(find.text('€149.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('€149.00'));
+
+      expect(selected, [service]);
+    });
+
+    testWidgets('keeps a price of five digits beside the name on a tablet', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpPage(
+        tester,
+        const CatalogueLoaded([
+          Service(
+            id: 'svc-3',
+            name: 'Wedding day',
+            duration: Duration(hours: 8),
+            priceCents: 1234500,
+          ),
+        ]),
+      );
+
+      final duration = tester.getRect(find.text('480 min'));
+      final price = tester.getRect(find.text('€12,345.00'));
+      expect(price.top, lessThan(duration.bottom));
+      expect(price.left, greaterThan(duration.right));
+    });
+  });
 }
