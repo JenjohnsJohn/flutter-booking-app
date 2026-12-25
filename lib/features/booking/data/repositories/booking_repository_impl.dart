@@ -2,6 +2,7 @@ import '../../domain/entities/booking.dart';
 import '../../domain/entities/bookings_snapshot.dart';
 import '../../domain/entities/slots_snapshot.dart';
 import '../../domain/entities/time_slot.dart';
+import '../../domain/entities/unsent_cancellations.dart';
 import '../../domain/repositories/booking_repository.dart';
 import '../datasources/booking_data_source.dart';
 import '../local/bookings_cache.dart';
@@ -226,14 +227,23 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<int> sendUnsentCancellations({bool retryNow = false}) async {
+  Future<UnsentCancellations> sendUnsentCancellations({
+    bool retryNow = false,
+  }) async {
     try {
       await _cancellations.flush(retryNow: retryNow);
-      return (await _cancellations.pendingBookingIds()).length;
+      final waiting = await _cancellations.pendingBookingIds();
+      // Asked after the flush, as in [cancel]: one of these requests may
+      // have got the busy answer, or the pause ran before and nothing was
+      // sent at all.
+      return UnsentCancellations(
+        waiting.length,
+        backendBusy: _pause.remaining != null,
+      );
     } on Exception {
       // The store could not be read. Nothing can be said or sent now; the
       // next call tries again.
-      return 0;
+      return .none;
     }
   }
 
