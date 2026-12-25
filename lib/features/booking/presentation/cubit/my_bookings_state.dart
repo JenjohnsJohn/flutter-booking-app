@@ -26,6 +26,7 @@ final class MyBookingsLoaded extends MyBookingsState {
   const MyBookingsLoaded(
     this.bookings, {
     this.unsentCancellations = 0,
+    this.unsentBackendBusy = false,
     this.savedAt,
     this.backendBusy = false,
     this.cancellingId,
@@ -39,6 +40,11 @@ final class MyBookingsLoaded extends MyBookingsState {
   /// How many cancellations wait for a connection. Their bookings are not
   /// in [bookings] any more.
   final int unsentCancellations;
+
+  /// True when the cancellations wait because the backend asked to be left
+  /// alone for a while, false when they wait for a connection. As it was
+  /// when the backend was last asked; false while nothing waits.
+  final bool unsentBackendBusy;
 
   /// Set when the backend could not be reached: [bookings] is then the
   /// copy kept on the device, and this is when the backend was last asked.
@@ -67,6 +73,7 @@ final class MyBookingsLoaded extends MyBookingsState {
   List<Object?> get props => [
     bookings,
     unsentCancellations,
+    unsentBackendBusy,
     savedAt,
     backendBusy,
     cancellingId,
