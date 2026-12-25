@@ -175,6 +175,114 @@ void main() {
     expect(find.text('You have no upcoming bookings.'), findsNothing);
   });
 
+  group('cancellations that wait for a busy server', () {
+    testWidgets('are not said to wait for the customer to be online', (
+      tester,
+    ) async {
+      when(() => cubit.sendUnsent()).thenAnswer((_) async {});
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+      );
+
+      expect(
+        find.text(
+          'Cancelled. The server is busy right now; this will be sent as '
+          'soon as it has time again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('online again'), findsNothing);
+      // The customer may still ask for another try.
+      await tester.tap(find.text('Try again'));
+      verify(() => cubit.sendUnsent()).called(1);
+    });
+
+    testWidgets('are counted', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 3,
+          unsentBackendBusy: true,
+        ),
+      );
+
+      expect(
+        find.text(
+          '3 cancellations will be sent as soon as the server has time '
+          'again. It is busy right now.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('are named below the note about the saved copy, which has '
+        'the one "Try again"', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+          savedAt: DateTime(2026, 12, 7, 18, 5),
+          backendBusy: true,
+        ),
+      );
+
+      expect(
+        find.textContaining('this will be sent as soon as it has time'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('online again'), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('are named in German', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          'Storniert. Der Server ist gerade ausgelastet; die Stornierung '
+          'wird gesendet, sobald er wieder Zeit hat.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('are counted in German', (tester) async {
+      await pumpPage(
+        tester,
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          unsentBackendBusy: true,
+        ),
+        locale: const Locale('de'),
+      );
+
+      expect(
+        find.text(
+          '2 Stornierungen werden gesendet, sobald der Server wieder Zeit '
+          'hat. Er ist gerade ausgelastet.',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('"Try again" on the note about unsent cancellations', () {
     final retry = find.widgetWithText(TextButton, 'Try again');
 
