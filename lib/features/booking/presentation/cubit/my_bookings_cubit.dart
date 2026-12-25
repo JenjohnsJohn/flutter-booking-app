@@ -116,8 +116,11 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
       emit(
         MyBookingsLoaded(
           upcoming.bookings,
-          unsentCancellations: unsent,
-          unsentBackendBusy: unsent > 0 && upcoming.backendBusy,
+          unsentCancellations: unsent.count,
+          // The bookings were asked for after the cancellations, so that
+          // answer is the newer one. A busy answer to a cancellation is
+          // in it too: the request for the bookings was not sent then.
+          unsentBackendBusy: unsent.count > 0 && upcoming.backendBusy,
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
         ),
@@ -135,8 +138,10 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// comes back to the foreground, and with the same limit.
   ///
   /// When fewer are waiting afterwards the bookings are loaded again, for
-  /// the reason given at [_reloadQuietly]. When nothing got through, only
-  /// the flag is taken back.
+  /// the reason given at [_reloadQuietly]. When nothing got through, the
+  /// flag is taken back and [MyBookingsLoaded.unsentBackendBusy] says what
+  /// this attempt found: the note may change from "as soon as you are
+  /// online again" to "the server is busy", or back.
   ///
   /// Does nothing when nothing is waiting, while a booking is being
   /// cancelled, or while an earlier call is still running.
@@ -165,9 +170,10 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     var bookings = current.bookings;
     var savedAt = current.savedAt;
     var backendBusy = current.backendBusy;
-    // Without a reload nobody has said why they still wait: as before.
-    var unsentBackendBusy = current.unsentBackendBusy;
-    if (unsent < current.unsentCancellations) {
+    // Why the rest still waits, from this attempt. A reload asks the
+    // backend once more after it, so its answer is the newer one.
+    var unsentBackendBusy = unsent.backendBusy;
+    if (unsent.count < current.unsentCancellations) {
       try {
         final upcoming = await _getUpcomingBookings();
         if (isClosed || !identical(state, sending)) return;
@@ -182,8 +188,8 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     emit(
       MyBookingsLoaded(
         bookings,
-        unsentCancellations: unsent,
-        unsentBackendBusy: unsent > 0 && unsentBackendBusy,
+        unsentCancellations: unsent.count,
+        unsentBackendBusy: unsent.count > 0 && unsentBackendBusy,
         savedAt: savedAt,
         backendBusy: backendBusy,
         cancelProblem: current.cancelProblem,

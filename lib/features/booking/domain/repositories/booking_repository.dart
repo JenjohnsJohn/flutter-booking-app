@@ -1,6 +1,7 @@
 import '../entities/booking.dart';
 import '../entities/bookings_snapshot.dart';
 import '../entities/slots_snapshot.dart';
+import '../entities/unsent_cancellations.dart';
 
 /// Thrown when the schedule cannot be loaded or understood, or a booking
 /// cannot be made.
@@ -105,8 +106,10 @@ abstract interface class BookingRepository {
   /// kept.
   Future<CancelOutcome> cancel(String bookingId);
 
-  /// Tries to send the cancellations that are waiting for a connection and
-  /// returns how many are still waiting afterwards.
+  /// Tries to send the cancellations that are waiting and returns how many
+  /// are still waiting afterwards, and for what: a connection, or a backend
+  /// that asked to be left alone for a while. While that time runs nothing
+  /// is sent, and the answer says so again.
   ///
   /// A cancellation that failed is not tried again at once but after a
   /// waiting time that grows with every failure. [retryNow] asks to skip
@@ -115,7 +118,7 @@ abstract interface class BookingRepository {
   /// against it when it was asked a moment ago.
   ///
   /// Does not throw: whatever cannot be sent now stays where it is.
-  Future<int> sendUnsentCancellations({bool retryNow = false});
+  Future<UnsentCancellations> sendUnsentCancellations({bool retryNow = false});
 
   /// How many cancellations are waiting for a connection, told every time
   /// that number changes, whoever changed it: a cancellation here, or
@@ -123,8 +126,8 @@ abstract interface class BookingRepository {
   /// comes back to the foreground.
   ///
   /// Starts with the next change; [sendUnsentCancellations] returns the
-  /// number as it is now. Carries no errors: a number that cannot be read
-  /// is left out.
+  /// number as it is now, and what they wait for. Carries no errors: a
+  /// number that cannot be read is left out.
   Stream<int> watchUnsentCancellations();
 
   /// Moves the booking with [bookingId] to [start] and returns it with its
