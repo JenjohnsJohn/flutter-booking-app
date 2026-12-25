@@ -34,6 +34,8 @@ status table below is kept honest: only ticked items are in the repository.
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
 | The two lists of free times (booking and moving) say the same above their saved copy | done |
+| A request that does not reach the backend is not a failed attempt: a cancellation waits for as long as the phone is offline | done |
+| A damaged outbox file keeps the cancellations that can still be read | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
@@ -336,7 +338,9 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
 - **A cancellation that cannot be delivered comes back.** After 20 failed
   attempts, spread out by exponential backoff, it is given up and the
   booking is listed again: visible and cancellable once more is better than
-  hidden while the business still expects the customer.
+  hidden while the business still expects the customer. A request that did
+  not reach the backend is not one of the 20, see "Offline is not a failed
+  attempt" below.
 - **Coming back to the app sends what waited, and the note follows the
   outbox, not the screen.** Until now cancellations were sent only when "My
   bookings" was opened, and the screen counted them itself. Now `main` gives
@@ -363,6 +367,21 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   waiting time is skipped once a minute at most; another return within
   that minute sends only what is due. Opening "My bookings" does not skip
   it, that happens too often to be a sign of a new connection.
+- **Offline is not a failed attempt.** The entry above protected the 20
+  attempts from a customer on a train; a phone that stays offline for
+  long enough used them up all the same, one ordinary flush at a time, and
+  the booking came back although nobody had ever asked the backend. The data
+  source now has a name for "the request did not get as far as the
+  backend", `BackendUnreachable`, and the sender answers the outbox with
+  `SendResult.unreachable` (write_outbox 0.8.0). Such a request is not
+  counted and gets no waiting time, the flush ends there instead of
+  trying every other cancellation into the same dead connection, and the
+  next flush starts with the same one. What still counts is a request that
+  got an answer (a busy backend) or failed in a way nobody can name: those
+  are the cases where trying for ever would hide a booking for good. The
+  once-a-minute limit stays for them. The repository needs no change,
+  for the screens an unreachable backend is "no connection" as before.
+  The sample data source is always reachable; the tests are not.
 - **A busy backend is left alone for as long as it asks, and no longer
   than 15 minutes.** A backend that answers 429 or 503 with `Retry-After`
   has said when the next request is welcome. The data source reports that
@@ -524,10 +543,16 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   still tell that something went wrong from something that is merely
   saved. The icon is not announced; the sentence is, once, as a live
   region.
-- **A damaged outbox file must not lock the customer out.** A file that
-  cannot be read is moved aside and a new one is started. The cancellations
-  in it are lost, so their bookings are listed again and can be cancelled
-  once more; the alternative would be a list of bookings that never loads.
+- **A damaged outbox file must not lock the customer out, and costs only
+  the lines that are damaged.** At first a file that could not be read was
+  moved aside whole and a new one started, so one half-written line took
+  every unsent cancellation with it. Now the start asks the store to
+  recover (`FileOutboxStore.recover()`, write_outbox 0.8.0): the file as
+  it was is copied aside, the cancellations that can be read stay and are
+  sent, and `main` writes one line to the log with the numbers. The
+  cancellations in the lost lines are gone, so their bookings are listed
+  again and can be cancelled once more; the alternative would be a list of
+  bookings that never loads. A file that is in order is not touched.
   Without a usable directory the app falls back to memory for that run.
 - **The sample backend never hands out a booking id twice,** not even
   across restarts: the ids carry a part that changes with every start.

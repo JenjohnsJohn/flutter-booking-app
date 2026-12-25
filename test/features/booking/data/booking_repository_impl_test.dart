@@ -299,6 +299,27 @@ void main() {
       expect(await listedIds(), ['bkg-8']);
     });
 
+    test('waits when the request does not reach the backend, and is sent '
+        'with the next try, without a waiting time', () async {
+      var reachable = false;
+      when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+        if (!reachable) throw const BackendUnreachable();
+      });
+
+      expect(
+        await repository.cancel('bkg-7'),
+        CancelOutcome.waitingForConnection,
+      );
+      expect(await listedIds(), ['bkg-8']);
+      expect(await repository.sendUnsentCancellations(), 1);
+
+      reachable = true;
+
+      // An ordinary flush a moment later: nothing to wait for.
+      expect(await repository.sendUnsentCancellations(), 0);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(3);
+    });
+
     test('waits as well when the backend is busy, and is sent when the '
         'time it asked for is over', () async {
       var now = DateTime(2026, 12, 7, 9);

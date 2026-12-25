@@ -12,6 +12,7 @@ void main() {
   late CancellationOutbox outbox;
   late DateTime now;
   late bool online;
+  late bool reachable;
   late Duration? busyFor;
 
   int requestsFor(String bookingId) =>
@@ -21,8 +22,10 @@ void main() {
     dataSource = _MockBookingDataSource();
     now = DateTime(2026, 12, 23, 9);
     online = false;
+    reachable = true;
     busyFor = null;
     when(() => dataSource.cancelBooking(any())).thenAnswer((_) async {
+      if (!reachable) throw const BackendUnreachable('no route to host');
       if (busyFor case final wait?) throw BackendBusy(wait);
       if (!online) throw Exception('offline');
     });
@@ -332,5 +335,151 @@ void main() {
       expect(requestsFor('bkg-7'), CancellationOutbox.maxAttempts);
       expect(await outbox.pendingBookingIds(), isEmpty);
     });
+  });
+
+  group('a backend that cannot be reached', () {
+    setUp(() => reachable = false);
+
+    test('keeps the cancellation however often it is tried: a request '
+        'that did not arrive is not an attempt', () async {
+      await outbox.add('bkg-7');
+      for (var i = 0; i < CancellationOutbox.maxAttempts * 3; i++) {
+        await outbox.flush();
+        now = now.add(const Duration(hours: 1));
+      }
+
+      expect(requestsFor('bkg-7'), CancellationOutbox.maxAttempts * 3);
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+    });
+
+    test('gives it no waiting time: the next flush asks again', () async {
+      await outbox.add('bkg-7');
+      await outbox.flush();
+      expect(requestsFor('bkg-7'), 1);
+
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+    });
+
+    test('is sent with the first flush after the backend is back', () async {
+      await outbox.add('bkg-7');
+      await outbox.flush();
+      reachable = true;
+      online = true;
+
+      await outbox.flush();
+
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('ends the flush: the cancellations behind it are not tried', () async {
+      await outbox.add('bkg-7');
+      await outbox.add('bkg-8');
+
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      verifyNever(() => dataSource.cancelBooking('bkg-8'));
+      expect(await outbox.pendingBookingIds(), {'bkg-7', 'bkg-8'});
+    });
+
+    test('does not tell the number of waiting cancellations again', () async {
+      final counts = <int>[];
+      final listening = outbox.pendingCount.listen(counts.add);
+      addTearDown(listening.cancel);
+      await outbox.add('bkg-7');
+      await pumpEventQueue();
+      expect(counts, [1]);
+
+      await outbox.flush();
+      await pumpEventQueue();
+
+      expect(counts, [1]);
+    });
+
+    test(
+      'does not start a pause: that is for a backend that answered',
+      () async {
+        final pause = BackendPause(now: () => now);
+        outbox = CancellationOutbox(
+          dataSource,
+          store: InMemoryOutboxStore(),
+          pause: pause,
+          now: () => now,
+        );
+        await outbox.add('bkg-7');
+
+        await outbox.flush();
+
+        expect(pause.remaining, isNull);
+      },
+    );
+
+    test('leaves the attempts that failed before as they were', () async {
+      // Five requests that failed in a way nobody can name.
+      reachable = true;
+      await outbox.add('bkg-7');
+      for (var i = 0; i < 5; i++) {
+        await outbox.flush();
+        now = now.add(const Duration(hours: 1));
+      }
+      expect(requestsFor('bkg-7'), 5);
+
+      // A day without a connection in between.
+      reachable = false;
+      for (var i = 0; i < 24; i++) {
+        await outbox.flush();
+        now = now.add(const Duration(hours: 1));
+      }
+      expect(requestsFor('bkg-7'), 24);
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+
+      // Given up after the fifteen attempts that were left, not earlier
+      // and not later.
+      reachable = true;
+      for (var i = 0; i < CancellationOutbox.maxAttempts - 6; i++) {
+        await outbox.flush();
+        now = now.add(const Duration(hours: 1));
+      }
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), CancellationOutbox.maxAttempts - 5);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('leaves a waiting time from an earlier failure as it was', () async {
+      reachable = true;
+      await cancelWithoutConnection('bkg-7');
+      reachable = false;
+
+      // Coming back to the app skips the waiting time; the request does
+      // not arrive.
+      await outbox.flush(retryNow: true);
+      expect(requestsFor('bkg-7'), 1);
+
+      // The waiting time of the failure before still runs.
+      reachable = true;
+      online = true;
+      await outbox.flush();
+      verifyNever(() => dataSource.cancelBooking('bkg-7'));
+
+      now = now.add(const Duration(hours: 1));
+      await outbox.flush();
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+  });
+
+  test('an exception without a name is a failed attempt: the cancellation '
+      'is given up after the usual number', () async {
+    await outbox.add('bkg-7');
+    for (var i = 0; i < CancellationOutbox.maxAttempts; i++) {
+      await outbox.flush();
+      now = now.add(const Duration(hours: 1));
+    }
+
+    expect(requestsFor('bkg-7'), CancellationOutbox.maxAttempts);
+    expect(await outbox.pendingBookingIds(), isEmpty);
   });
 }

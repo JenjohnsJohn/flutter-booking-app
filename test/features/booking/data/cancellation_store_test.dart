@@ -5,6 +5,7 @@ import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart'
 import 'package:booking_app/features/booking/data/sync/cancellation_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:write_outbox/file_outbox_store.dart';
 import 'package:write_outbox/write_outbox.dart';
 
 class _MockBookingDataSource extends Mock implements BookingDataSource {}
@@ -99,12 +100,11 @@ void main() {
         ..writeAsStringSync(damaged);
     });
 
-    test('is moved aside and kept', () async {
+    test('is copied aside as it was', () async {
       await startApp();
 
       final aside = File('${outboxFile().path}.damaged');
       expect(aside.readAsStringSync(), damaged);
-      expect(outboxFile().existsSync(), isFalse);
     });
 
     test('does not stand in the way of new cancellations', () async {
@@ -117,6 +117,105 @@ void main() {
 
       expect(await (await startApp()).pendingBookingIds(), {'bkg-8'});
     });
+  });
+
+  group('a file with a line that cannot be read', () {
+    late String asWritten;
+
+    /// Two cancellations kept by the app, then half a line after the
+    /// first one, as when the file was cut off and written on.
+    setUp(() async {
+      givenNoConnection();
+      final outbox = await startApp();
+      await outbox.add('bkg-7');
+      await outbox.add('bkg-8');
+      final lines = outboxFile().readAsLinesSync();
+      expect(lines, hasLength(2));
+      asWritten = '${lines[0]}\n{"id":"cancel:bkg-9","ty\n${lines[1]}\n';
+      outboxFile().writeAsStringSync(asWritten);
+    });
+
+    test('keeps the cancellations that can be read', () async {
+      final outbox = await startApp();
+
+      expect(await outbox.pendingBookingIds(), {'bkg-7', 'bkg-8'});
+    });
+
+    test('sends them when there is a connection', () async {
+      givenConnection();
+      final outbox = await startApp();
+
+      await outbox.flush();
+
+      expect(await outbox.pendingBookingIds(), isEmpty);
+      verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+      verify(() => dataSource.cancelBooking('bkg-8')).called(1);
+    });
+
+    test('is copied aside as it was, and the file has the readable lines '
+        'only', () async {
+      await startApp();
+
+      final aside = File('${outboxFile().path}.damaged');
+      expect(aside.readAsStringSync(), asWritten);
+      expect(outboxFile().readAsLinesSync(), hasLength(2));
+    });
+
+    test('tells what was kept and what was lost', () async {
+      final told = <OutboxFileRecovery>[];
+
+      await openCancellationStore(() async => directory, onDamaged: told.add);
+
+      expect(told, hasLength(1));
+      expect(told.single.kept, 2);
+      expect(told.single.unreadable.single.number, 2);
+      expect(told.single.unreadable.single.text, '{"id":"cancel:bkg-9","ty');
+      expect(told.single.copy?.path, '${outboxFile().path}.damaged');
+    });
+
+    test('is in order at the next start: nothing is told again', () async {
+      await startApp();
+      final told = <OutboxFileRecovery>[];
+
+      final store = await openCancellationStore(
+        () async => directory,
+        onDamaged: told.add,
+      );
+
+      expect(told, isEmpty);
+      expect(await store.loadAll(), hasLength(2));
+    });
+  });
+
+  test('a file that can be read is not touched and nothing is told', () async {
+    givenNoConnection();
+    final outbox = await startApp();
+    await outbox.add('bkg-7');
+    final before = outboxFile().readAsStringSync();
+    final told = <OutboxFileRecovery>[];
+
+    await openCancellationStore(() async => directory, onDamaged: told.add);
+
+    expect(told, isEmpty);
+    expect(outboxFile().readAsStringSync(), before);
+    expect(File('${outboxFile().path}.damaged').existsSync(), isFalse);
+  });
+
+  test('a file with bytes that are not text keeps the readable '
+      'cancellations too', () async {
+    givenNoConnection();
+    final outbox = await startApp();
+    await outbox.add('bkg-7');
+    outboxFile().writeAsBytesSync([
+      ...outboxFile().readAsBytesSync(),
+      0xff,
+      0xfe,
+      0x0a,
+    ]);
+
+    final afterRestart = await startApp();
+
+    expect(await afterRestart.pendingBookingIds(), {'bkg-7'});
   });
 
   test('keeps cancellations in memory when there is no directory', () async {

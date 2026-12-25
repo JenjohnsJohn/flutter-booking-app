@@ -22,6 +22,12 @@ Future<void> main() async {
     config,
     cancellationStore: await openCancellationStore(
       getApplicationSupportDirectory,
+      // Numbers and a path only; the lines themselves are in the copy.
+      onDamaged: (recovery) => debugPrint(
+        'Outbox file: ${recovery.unreadable.length} line(s) could not be '
+        'read, ${recovery.kept} cancellation(s) kept. '
+        'Copy: ${recovery.copy?.path}',
+      ),
     ),
     bookingsCache: await openBookingsCache(getApplicationCacheDirectory),
     catalogueCache: await openCatalogueCache(getApplicationCacheDirectory),

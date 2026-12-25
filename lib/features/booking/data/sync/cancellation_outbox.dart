@@ -32,14 +32,20 @@ class CancellationOutbox {
   /// After this many failed attempts a cancellation is given up and the
   /// booking is listed again: better visible and cancellable once more than
   /// hidden for good while the business still expects the customer.
+  ///
+  /// Only a request that got an answer, or failed in a way nobody can
+  /// name, is an attempt. One that did not reach the backend (see
+  /// [BackendUnreachable]) is not counted, so a cancellation waits for as
+  /// long as the phone is offline.
   static const int maxAttempts = 20;
 
   /// The shortest time between two flushes that skip the waiting times.
   ///
-  /// Every attempt counts towards [maxAttempts], an early one too. Without
-  /// this limit a customer who keeps switching between apps while there is
-  /// no connection would use the attempts up within minutes, and the
-  /// cancellation would be given up long before the connection is back.
+  /// An early attempt that fails counts towards [maxAttempts] like any
+  /// other. Without this limit a customer who keeps switching between apps
+  /// while the backend has a problem would use the attempts up within
+  /// minutes, and the cancellation would be given up long before the
+  /// backend is well again.
   static const Duration retryNowEvery = Duration(minutes: 1);
 
   /// The longest time a busy backend is left alone, whatever it asked for.
@@ -70,6 +76,11 @@ class CancellationOutbox {
 
   /// Tries to deliver what is due. A failed attempt waits for its next
   /// turn; nothing is thrown for it.
+  ///
+  /// When a request does not reach the backend (see [BackendUnreachable])
+  /// the flush ends there: the cancellations behind it are not tried, none
+  /// of them loses an attempt or gets a waiting time, and the next flush
+  /// starts with the same one.
   ///
   /// With [retryNow] the cancellations whose waiting time after a failed
   /// attempt is not over are tried as well. For the moment there is a
@@ -121,9 +132,13 @@ class CancellationOutbox {
       return const SendResult.discard('No booking id in the entry');
     }
     try {
-      // Throws when the backend cannot be reached; the outbox counts that
-      // as a failed attempt and tries again later.
+      // An exception without a name of its own goes on to the outbox,
+      // which counts it as a failed attempt and tries again later.
       await _dataSource.cancelBooking(bookingId);
+    } on BackendUnreachable catch (unreachable) {
+      // Not an attempt: the backend has not seen the request. The outbox
+      // leaves the cancellation as it is and ends the flush.
+      return SendResult.unreachable(unreachable.reason);
     } on BackendBusy catch (busy) {
       final wait = _pause.start(busy.retryAfter);
       // The outbox keeps the time with the cancellation, so it also holds
