@@ -49,6 +49,12 @@ enum CancelOutcome {
   /// The backend could not be reached. The cancellation is kept on the
   /// device and sent later; for the customer the booking is cancelled.
   waitingForConnection,
+
+  /// The backend was reached and asked to be left alone for a while. The
+  /// cancellation is kept on the device and sent when that time is over;
+  /// for the customer the booking is cancelled. Nothing the customer does
+  /// to their connection sends it sooner.
+  waitingForBackend,
 }
 
 /// The domain's view of the schedule. Implemented in the data layer.
@@ -92,6 +98,8 @@ abstract interface class BookingRepository {
   ///
   /// A missing connection is not a failure: the cancellation is then kept
   /// on the device and the result is [CancelOutcome.waitingForConnection].
+  /// A busy backend is none either: the result is then
+  /// [CancelOutcome.waitingForBackend].
   ///
   /// Throws a [BookingException] when the cancellation could not even be
   /// kept.
