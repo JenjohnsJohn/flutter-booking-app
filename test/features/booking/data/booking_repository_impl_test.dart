@@ -7,6 +7,7 @@ import 'package:booking_app/features/booking/data/sync/cancellation_outbox.dart'
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
 import 'package:booking_app/features/booking/domain/entities/slots_snapshot.dart';
 import 'package:booking_app/features/booking/domain/entities/time_slot.dart';
+import 'package:booking_app/features/booking/domain/entities/unsent_cancellations.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -282,7 +283,7 @@ void main() {
       expect(await repository.cancel('bkg-7'), CancelOutcome.confirmed);
 
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
-      expect(await repository.sendUnsentCancellations(), 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
     });
 
     test('waits for a connection when the data source cannot be reached, '
@@ -311,12 +312,12 @@ void main() {
         CancelOutcome.waitingForConnection,
       );
       expect(await listedIds(), ['bkg-8']);
-      expect(await repository.sendUnsentCancellations(), 1);
+      expect((await repository.sendUnsentCancellations()).count, 1);
 
       reachable = true;
 
       // An ordinary flush a moment later: nothing to wait for.
-      expect(await repository.sendUnsentCancellations(), 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
       verify(() => dataSource.cancelBooking('bkg-7')).called(3);
     });
 
@@ -339,11 +340,14 @@ void main() {
       // Back in the app a minute later: too early for this backend.
       busy = false;
       now = now.add(const Duration(minutes: 1));
-      expect(await repository.sendUnsentCancellations(retryNow: true), 1);
+      expect(
+        (await repository.sendUnsentCancellations(retryNow: true)).count,
+        1,
+      );
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
 
       now = now.add(const Duration(minutes: 1));
-      expect(await repository.sendUnsentCancellations(), 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
     });
 
@@ -372,6 +376,131 @@ void main() {
       );
     });
 
+    group('sending the waiting ones says what they wait for:', () {
+      late DateTime now;
+
+      setUp(() {
+        now = DateTime(2026, 12, 7, 9);
+        repository = _repositoryOn(dataSource, now: () => now);
+      });
+
+      test('a connection, when the request does not arrive', () async {
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendUnreachable());
+        await repository.cancel('bkg-7');
+
+        expect(
+          await repository.sendUnsentCancellations(retryNow: true),
+          const UnsentCancellations(1),
+        );
+      });
+
+      test('the backend, when this attempt got the busy answer', () async {
+        // Offline when the customer cancelled ...
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendUnreachable());
+        expect(
+          await repository.cancel('bkg-7'),
+          CancelOutcome.waitingForConnection,
+        );
+
+        // ... and online again, with a backend that has no time.
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendBusy(Duration(minutes: 2)));
+        expect(
+          await repository.sendUnsentCancellations(retryNow: true),
+          const UnsentCancellations(1, backendBusy: true),
+        );
+      });
+
+      test('the backend, while the time it asked for runs and nothing is '
+          'sent', () async {
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendBusy(Duration(minutes: 2)));
+        await repository.cancel('bkg-7');
+        clearInteractions(dataSource);
+
+        now = now.add(const Duration(minutes: 1, seconds: 59));
+        expect(
+          await repository.sendUnsentCancellations(retryNow: true),
+          const UnsentCancellations(1, backendBusy: true),
+        );
+        verifyNever(() => dataSource.cancelBooking(any()));
+      });
+
+      test('a connection again, when that time is over and the request '
+          'does not arrive', () async {
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendBusy(Duration(minutes: 2)));
+        await repository.cancel('bkg-7');
+
+        now = now.add(const Duration(minutes: 2));
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendUnreachable());
+        expect(
+          await repository.sendUnsentCancellations(),
+          const UnsentCancellations(1),
+        );
+      });
+
+      test('the backend, when a request of the repository started the '
+          'time', () async {
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendUnreachable());
+        // Loaded once, so there is a copy to fall back to.
+        await repository.getBookings();
+        await repository.cancel('bkg-7');
+        when(dataSource.fetchBookings)
+            .thenThrow(const BackendBusy(Duration(minutes: 2)));
+        expect((await repository.getBookings()).backendBusy, isTrue);
+        clearInteractions(dataSource);
+
+        expect(
+          await repository.sendUnsentCancellations(retryNow: true),
+          const UnsentCancellations(1, backendBusy: true),
+        );
+        verifyNever(() => dataSource.cancelBooking(any()));
+      });
+
+      test('nothing, when the last one went through although the one '
+          'before it had started the time', () async {
+        // Two wait; the first is sent and the second gets the busy answer.
+        when(() => dataSource.cancelBooking(any()))
+            .thenThrow(const BackendUnreachable());
+        await repository.cancel('bkg-7');
+        await repository.cancel('bkg-8');
+        when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {});
+        when(() => dataSource.cancelBooking('bkg-8'))
+            .thenThrow(const BackendBusy(Duration(minutes: 2)));
+        expect(
+          await repository.sendUnsentCancellations(retryNow: true),
+          const UnsentCancellations(1, backendBusy: true),
+        );
+
+        // The time is over and the backend takes the second one too.
+        now = now.add(const Duration(minutes: 2));
+        when(() => dataSource.cancelBooking('bkg-8')).thenAnswer((_) async {});
+        expect(
+          await repository.sendUnsentCancellations(),
+          UnsentCancellations.none,
+        );
+      });
+
+      test('nothing, when the store cannot be read', () async {
+        final store = _UnreadableAfterPut();
+        repository = _repositoryOn(dataSource, store: store);
+        when(() => dataSource.cancelBooking('bkg-7'))
+            .thenThrow(const BackendBusy(Duration(minutes: 2)));
+        await repository.cancel('bkg-7');
+        store.readable = false;
+
+        expect(
+          await repository.sendUnsentCancellations(),
+          UnsentCancellations.none,
+        );
+      });
+    });
+
     test('an attempt that failed in a way nobody can name waits for a '
         'connection, not for the backend', () async {
       when(() => dataSource.cancelBooking('bkg-7')).thenThrow(Exception('500'));
@@ -392,13 +521,13 @@ void main() {
       await repository.cancel('bkg-7');
 
       // Right away the retry is not due yet: no second request.
-      expect(await repository.sendUnsentCancellations(), 1);
+      expect((await repository.sendUnsentCancellations()).count, 1);
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
 
       online = true;
       now = now.add(const Duration(minutes: 1));
-      expect(await repository.sendUnsentCancellations(), 0);
-      expect(await repository.sendUnsentCancellations(), 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
     });
 
@@ -414,10 +543,13 @@ void main() {
 
       // The connection is back, but the clock has not moved.
       online = true;
-      expect(await repository.sendUnsentCancellations(), 1);
+      expect((await repository.sendUnsentCancellations()).count, 1);
       verifyNever(() => dataSource.cancelBooking('bkg-7'));
 
-      expect(await repository.sendUnsentCancellations(retryNow: true), 0);
+      expect(
+        (await repository.sendUnsentCancellations(retryNow: true)).count,
+        0,
+      );
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
     });
 
@@ -495,7 +627,7 @@ void main() {
       await repository.cancel('bkg-7');
       await repository.cancel('bkg-7');
 
-      expect(await repository.sendUnsentCancellations(), 1);
+      expect((await repository.sendUnsentCancellations()).count, 1);
     });
 
     test(
@@ -544,7 +676,7 @@ void main() {
 
         verify(() => dataSource.cancelBooking('bkg-7'))
             .called(CancellationOutbox.maxAttempts);
-        expect(await repository.sendUnsentCancellations(), 0);
+        expect((await repository.sendUnsentCancellations()).count, 0);
         expect(await listedIds(), ['bkg-7', 'bkg-8']);
       },
     );
@@ -733,7 +865,7 @@ void main() {
       // The cancellation gets through, the list still does not.
       online = true;
       now = now.add(const Duration(minutes: 1));
-      expect(await repository.sendUnsentCancellations(), 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
       expect(await listedIds(), ['bkg-8']);
     });
 
@@ -1166,11 +1298,14 @@ void main() {
       // The backend was not even asked, and it is still the reason.
       expect(await repository.cancel('bkg-7'), CancelOutcome.waitingForBackend);
       // Coming back to the app does not send it earlier.
-      expect(await repository.sendUnsentCancellations(retryNow: true), 1);
+      expect(
+        (await repository.sendUnsentCancellations(retryNow: true)).count,
+        1,
+      );
       verifyNever(() => dataSource.cancelBooking(any()));
 
       now = now.add(twoMinutes);
-      expect(await repository.sendUnsentCancellations(), 0);
+      expect((await repository.sendUnsentCancellations()).count, 0);
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
     });
 
