@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
+import 'package:booking_app/features/booking/domain/entities/unsent_cancellations.dart';
 import 'package:booking_app/features/booking/domain/entities/upcoming_booking.dart';
 import 'package:booking_app/features/booking/domain/repositories/booking_repository.dart';
 import 'package:booking_app/features/booking/domain/usecases/cancel_booking.dart';
@@ -62,7 +63,7 @@ void main() {
     when(() => cancelBooking(any()))
         .thenAnswer((_) async => CancelOutcome.confirmed);
     when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
-        .thenAnswer((_) async => 0);
+        .thenAnswer((_) async => UnsentCancellations.none);
     watchUnsentCancellations = _MockWatchUnsentCancellations();
     unsentChanges = StreamController<int>.broadcast();
     addTearDown(unsentChanges.close);
@@ -183,7 +184,7 @@ void main() {
     'sends unsent cancellations before it loads, and says how many are left',
     setUp: () =>
         when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
-            .thenAnswer((_) async => 2),
+            .thenAnswer((_) async => const UnsentCancellations(2)),
     build: build,
     act: (cubit) => cubit.load(),
     expect: () => [
@@ -382,9 +383,9 @@ void main() {
   group('cancellations that wait for a busy backend', () {
     final savedAt = DateTime(2026, 12, 7, 18, 5);
 
-    void stillWaiting(int count) =>
-        when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
-            .thenAnswer((_) async => count);
+    void stillWaiting(int count, {bool busy = false}) => when(
+      () => sendUnsentCancellations(retryNow: any(named: 'retryNow')),
+    ).thenAnswer((_) async => UnsentCancellations(count, backendBusy: busy));
 
     void outcome(CancelOutcome outcome) =>
         when(() => cancelBooking(any())).thenAnswer((_) async => outcome);
@@ -530,8 +531,9 @@ void main() {
     );
 
     blocTest<MyBookingsCubit, MyBookingsState>(
-      '"Try again" keeps it while it runs and when nothing got through',
-      setUp: () => stillWaiting(1),
+      '"Try again" keeps it while it runs, and afterwards when the backend '
+      'is still busy',
+      setUp: () => stillWaiting(1, busy: true),
       build: build,
       seed: () => MyBookingsLoaded(
         _bookings,
@@ -552,6 +554,115 @@ void main() {
           unsentBackendBusy: true,
         ),
       ],
+      verify: (_) => verifyNever(() => getUpcomingBookings()),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that gets nothing through because the backend is busy '
+      'now says so, after the note said "online again"',
+      setUp: () => stillWaiting(2, busy: true),
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => [
+        // Nobody knows yet: the old sentence stays while it runs.
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          isSendingUnsent: true,
+        ),
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          unsentBackendBusy: true,
+        ),
+      ],
+      verify: (_) => verifyNever(() => getUpcomingBookings()),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that gets nothing through because the connection is '
+      'gone says so, after the note said "busy"',
+      setUp: () => stillWaiting(1),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+        cancelProblem: CancelProblem.tooLate,
+      ),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          cancelProblem: CancelProblem.tooLate,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" after which more wait than before goes by its answer '
+      'as well',
+      // Another screen cancelled one meanwhile; no reload for a number
+      // that went up.
+      setUp: () => stillWaiting(2, busy: true),
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 1),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          unsentBackendBusy: true,
+        ),
+      ],
+      verify: (_) => verifyNever(() => getUpcomingBookings()),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that got one through goes by its own answer when the '
+      'reload fails',
+      setUp: () {
+        stillWaiting(1, busy: true);
+        when(() => getUpcomingBookings())
+            .thenThrow(const BookingException('boom'));
+      },
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that got one through goes by the reloaded bookings, not '
+      'by its own answer',
+      // The reload asked the backend after the cancellations: it answered.
+      setUp: () => stillWaiting(1, busy: true),
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [MyBookingsLoaded(_bookings, unsentCancellations: 1)],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'loading goes by the bookings, the newer answer, not by what sending '
+      'the cancellations found',
+      setUp: () => stillWaiting(1, busy: true),
+      build: build,
+      act: (cubit) => cubit.load(),
+      skip: 1,
+      expect: () => [MyBookingsLoaded(_bookings, unsentCancellations: 1)],
     );
 
     blocTest<MyBookingsCubit, MyBookingsState>(
@@ -708,9 +819,9 @@ void main() {
   });
 
   group('sendUnsent', () {
-    void stillWaiting(int count) =>
-        when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
-            .thenAnswer((_) async => count);
+    void stillWaiting(int count, {bool busy = false}) => when(
+      () => sendUnsentCancellations(retryNow: any(named: 'retryNow')),
+    ).thenAnswer((_) async => UnsentCancellations(count, backendBusy: busy));
 
     blocTest<MyBookingsCubit, MyBookingsState>(
       'only takes the flag back when nothing got through',
@@ -864,7 +975,7 @@ void main() {
 
     test('while it runs, a second tap, a cancellation and the numbers of '
         'the outbox are ignored', () async {
-      final sent = Completer<int>();
+      final sent = Completer<UnsentCancellations>();
       when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
           .thenAnswer((_) => sent.future);
       final cubit = build()
@@ -878,7 +989,7 @@ void main() {
       // What the outbox says while the requests are on their way.
       unsentChanges.add(1);
       await Future<void>.delayed(Duration.zero);
-      sent.complete(2);
+      sent.complete(const UnsentCancellations(2));
       await sending;
       await Future<void>.delayed(Duration.zero);
 
@@ -897,7 +1008,7 @@ void main() {
     });
 
     test('leaves the screen to a load that was started meanwhile', () async {
-      final sent = Completer<int>();
+      final sent = Completer<UnsentCancellations>();
       when(() => sendUnsentCancellations(retryNow: true))
           .thenAnswer((_) => sent.future);
       final cubit = build()
@@ -905,7 +1016,7 @@ void main() {
 
       final sending = cubit.sendUnsent();
       await cubit.load();
-      sent.complete(0);
+      sent.complete(UnsentCancellations.none);
       await sending;
 
       // The list of the load, not one put together from the older state.
