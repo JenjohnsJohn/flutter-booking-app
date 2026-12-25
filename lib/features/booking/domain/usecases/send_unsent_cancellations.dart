@@ -1,7 +1,8 @@
+import '../entities/unsent_cancellations.dart';
 import '../repositories/booking_repository.dart';
 
 /// Sends the cancellations that were made without a connection and returns
-/// how many are still waiting.
+/// how many are still waiting, and for what.
 ///
 /// Called whenever the customer opens their bookings, so the list and the
 /// note about unsent cancellations start from what the backend really has,
@@ -15,6 +16,6 @@ class SendUnsentCancellations {
   /// wait for their next turn are tried as well.
   ///
   /// Does not throw; see [BookingRepository.sendUnsentCancellations].
-  Future<int> call({bool retryNow = false}) =>
+  Future<UnsentCancellations> call({bool retryNow = false}) =>
       _repository.sendUnsentCancellations(retryNow: retryNow);
 }
