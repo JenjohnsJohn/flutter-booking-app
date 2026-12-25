@@ -292,6 +292,16 @@
       }
     }
   },
+  "cancellationsUnsentBusy": "{count, plural, =1{Cancelled. The server is busy right now; this will be sent as soon as it has time again.} other{{count} cancellations will be sent as soon as the server has time again. It is busy right now.}}",
+  "@cancellationsUnsentBusy": {
+    "description": "Shown above the list of appointments instead of cancellationsUnsent when the server was reached but asked the app to come back later. Not a connection problem on the customer's side. The appointments are already gone from the list; the app sends the cancellations later by itself. A retry button may follow.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "actionReschedule": "Move",
   "@actionReschedule": {
     "description": "Short button next to an appointment in the list. It opens the screen for moving the appointment to another time."
