@@ -82,6 +82,11 @@ class _BookingList extends StatelessWidget {
       .tooLate => l10n.cancelBookingTooLate(CancelBooking.notice.inHours),
       .failed => l10n.cancelBookingFailed,
     };
+    // A busy server is not the customer's connection: the note must not
+    // send them looking for a signal.
+    final unsentText = state.unsentBackendBusy
+        ? l10n.cancellationsUnsentBusy(state.unsentCancellations)
+        : l10n.cancellationsUnsent(state.unsentCancellations);
     return ListView(
       padding: const .symmetric(vertical: 8),
       children: [
@@ -103,17 +108,14 @@ class _BookingList extends StatelessWidget {
           // same label would leave the customer guessing which to press.
           if (state.savedAt == null)
             OfflineNote.withRetry(
-              text: l10n.cancellationsUnsent(state.unsentCancellations),
+              text: unsentText,
               margin: _noteMargin,
               onRetry: state.isBusy
                   ? null
                   : context.read<MyBookingsCubit>().sendUnsent,
             )
           else
-            OfflineNote(
-              text: l10n.cancellationsUnsent(state.unsentCancellations),
-              margin: _noteMargin,
-            ),
+            OfflineNote(text: unsentText, margin: _noteMargin),
         for (final upcoming in state.bookings)
           _BookingTile(
             upcoming: upcoming,
