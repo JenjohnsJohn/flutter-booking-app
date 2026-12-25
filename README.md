@@ -35,6 +35,7 @@ status table below is kept honest: only ticked items are in the repository.
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
 | The two lists of free times (booking and moving) say the same above their saved copy | done |
 | The note about unsent cancellations says "The server is busy right now" when that is why they wait | done |
+| "Try again" on that note changes the sentence when the reason has changed, also when nothing got through | done |
 | A request that does not reach the backend is not a failed attempt: a cancellation waits for as long as the phone is offline | done |
 | A damaged outbox file keeps the cancellations that can still be read | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
@@ -443,10 +444,24 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   "Cancelled. The server is busy right now; this will be sent as soon as
   it has time again." The newest answer counts for all that wait, since
   they are sent together; loading and the quiet reload set it from the
-  answer to the bookings request. One gap is left on purpose: a "Try
-  again" on the note that gets nothing through keeps the sentence it had,
-  because the number alone does not say why. That takes the outbox's
-  report (`FlushReport.unreachable`) passed up, and is next.
+  answer to the bookings request.
+- **Sending the waiting cancellations answers with the reason, not only
+  the number.** A "Try again" on the note that got nothing through kept
+  the sentence it had: `sendUnsentCancellations` returned a number, and a
+  number does not say why. It now returns `UnsentCancellations`, the count
+  and `backendBusy`, read from the pause after the flush like the outcome
+  of `cancel`. So the customer who cancelled offline, came back online and
+  tapped "Try again" at a busy server reads "the server is busy" instead
+  of "as soon as you are online again", and the other way round. The
+  outbox's `FlushReport` was the other candidate and is not passed up: it
+  says what happened to the requests of this flush, and a flush that
+  sends nothing because the pause is running has nothing to report, while
+  the pause knows. When the attempt got something through, the bookings
+  are loaded again and that answer, the newer one, decides. A value with
+  a count of zero is never "busy", so the state cannot say that nothing
+  waits for a busy server. Not done: the sentence does not change by
+  itself when the pause runs out, or when the app sends the cancellations
+  on coming back to the foreground and the number stays the same.
 - **"Try again" on the note about unsent cancellations, and the list
   follows when one leaves the outbox.** A customer who sees "will be sent
   as soon as you are online again" and knows they are online had nothing to
