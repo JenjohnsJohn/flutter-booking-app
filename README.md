@@ -199,7 +199,7 @@ language, add `app_<code>.arb`.
 ## Accessibility
 
 [`test/accessibility/`](test/accessibility/accessibility_test.dart) pumps
-every screen in the states a customer can meet (29 of them: loaded, empty,
+every screen in the states a customer can meet (35 of them: loaded, empty,
 failed, reading a saved copy, after an action, and the two questions the app
 asks before it cancels or moves a booking) and checks each one
 
@@ -207,8 +207,8 @@ asks before it cancels or moves a booking) and checks each one
   48 x 48 (Android) and 44 x 44 (iOS), a label on everything that can be
   tapped, and text contrast of at least 4.5:1 (3:1 for large text) - in
   English and German, with the light and the dark theme;
-- on a 320 x 568 screen with the text twice as large, where nothing may
-  overflow.
+- on a 320 x 568 screen with the text twice and three times as large, where
+  nothing may overflow.
 
 The first run of the large-text check failed on nine of the 25 states
 there were then: a note above a list took the room of the list, and a
@@ -231,6 +231,25 @@ a cancellation by 240 pixels in German. They are now one function,
 screen, the two buttons stay in place. A case in the test opens its dialog
 with a tap and fails when no dialog came up, so a tap that missed cannot
 pass as a dialog that was checked.
+
+The check with the text three times as large came last (the largest
+accessibility size of iOS is about that; Android goes to twice), and two
+things failed it:
+
+- The catalogue could not be laid out at all. The price stood beside the
+  name of a service, as the trailing part of a `ListTile`, and at that size
+  it was as wide as the row. A price wider than two fifths of the row now
+  goes under the duration, measured with the font the customer has; in the
+  usual font it stays where it was. At twice the size it goes under as
+  well, where it used to leave the name a few letters a line.
+- The question before a cancellation overflowed again, in German, by 44
+  pixels: this time it was the two buttons, one above the other with
+  wrapped labels. They may take two fifths of the screen now and scroll
+  beyond that, in their own part of the dialog, so the question above them
+  keeps its room.
+
+"My bookings" is also checked with the two problems a cancellation can
+have, and with the notes for a busy server.
 
 As before, the heading of a day in the list of times is marked as a heading,
 and notes and problems are live regions, so a screen reader says them once

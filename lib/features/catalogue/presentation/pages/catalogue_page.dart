@@ -174,17 +174,41 @@ class _ServiceTile extends StatelessWidget {
   final Service service;
   final VoidCallback onTap;
 
+  /// The share of the row the price may take when it stands beside the
+  /// name. A wider price goes under the duration.
+  static const _priceShare = 0.4;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return ListTile(
-      onTap: onTap,
-      title: Text(service.name),
-      subtitle: Text(l10n.serviceDuration(service.duration.inMinutes)),
-      trailing: Text(
-        l10n.servicePrice(service.priceCents / 100),
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
+    final priceText = l10n.servicePrice(service.priceCents / 100);
+    final priceStyle = Theme.of(context).textTheme.titleMedium;
+    final price = Text(priceText, style: priceStyle);
+    final duration = Text(l10n.serviceDuration(service.duration.inMinutes));
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // In a large font the price would leave the name a few letters a
+        // line, and in a very large one no room at all - which a ListTile
+        // refuses to lay out.
+        final painter = TextPainter(
+          text: TextSpan(text: priceText, style: priceStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final beside = painter.width <= constraints.maxWidth * _priceShare;
+        painter.dispose();
+
+        return ListTile(
+          onTap: onTap,
+          title: Text(service.name),
+          subtitle: beside
+              ? duration
+              : Column(crossAxisAlignment: .start, children: [duration, price]),
+          trailing: beside ? price : null,
+        );
+      },
     );
   }
 }

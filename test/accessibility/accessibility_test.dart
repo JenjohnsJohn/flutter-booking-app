@@ -28,9 +28,10 @@ import '../helpers/localized_app.dart';
 // of 48 x 48 (Android) and 44 x 44 (iOS), a label on everything that can be
 // tapped, and text contrast of at least 4.5:1 (3:1 for large text). Each
 // case runs in English and German, with the light and the dark theme, and
-// once more on a small phone with the text twice as large, where nothing
-// may overflow. The two questions the app asks before it cancels or moves
-// a booking are cases of their own: the dialog is opened with a tap first.
+// twice more on a small phone, with the text twice and three times as
+// large, where nothing may overflow. The two questions the app asks before
+// it cancels or moves a booking are cases of their own: the dialog is
+// opened with a tap first.
 //
 // What this cannot see: the order a screen reader walks through a page,
 // and whether a label makes sense to somebody who hears it. The README
@@ -244,6 +245,40 @@ final _cases = <_Case>[
     ),
   ),
   _Case(
+    'my bookings, unsent cancellations while the server is busy',
+    () => _bookings(
+      MyBookingsLoaded(
+        _upcoming,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+    ),
+  ),
+  _Case(
+    'my bookings, both notes while the server is busy',
+    () => _bookings(
+      MyBookingsLoaded(
+        _upcoming,
+        unsentCancellations: 2,
+        unsentBackendBusy: true,
+        savedAt: _savedAt,
+        backendBusy: true,
+      ),
+    ),
+  ),
+  _Case(
+    'my bookings, too late to cancel',
+    () => _bookings(
+      MyBookingsLoaded(_upcoming, cancelProblem: CancelProblem.tooLate),
+    ),
+  ),
+  _Case(
+    'my bookings, cancellation failed',
+    () => _bookings(
+      MyBookingsLoaded(_upcoming, cancelProblem: CancelProblem.failed),
+    ),
+  ),
+  _Case(
     'my bookings, cancelling one',
     () => _bookings(MyBookingsLoaded(_upcoming, cancellingId: 'bkg-1')),
   ),
@@ -252,7 +287,7 @@ final _cases = <_Case>[
     () => _bookings(MyBookingsLoaded(_upcoming)),
     // The second button of the first booking; found by its place because
     // its label depends on the language.
-    open: (tester) => _tapForDialog(tester, find.byType(TextButton).at(1)),
+    open: (tester) => _tapForDialog(tester, find.byType(TextButton), at: 1),
   ),
   _Case('my bookings, none', () => _bookings(const MyBookingsLoaded([]))),
   _Case('my bookings, failed', () => _bookings(const MyBookingsFailure())),
@@ -270,7 +305,7 @@ final _cases = <_Case>[
     'move a booking, asking before the move',
     () =>
         _move(RescheduleBookingReady(upcoming: _upcoming.first, slots: _slots)),
-    open: (tester) => _tapForDialog(tester, find.byIcon(Icons.schedule).first),
+    open: (tester) => _tapForDialog(tester, find.byIcon(Icons.schedule)),
   ),
   _Case(
     'move a booking, time taken',
@@ -302,10 +337,24 @@ final _cases = <_Case>[
 /// Does what [c] asks for before the check.
 Future<void> _open(WidgetTester tester, _Case c) async => c.open?.call(tester);
 
-/// Taps [target], scrolling to it first, and waits until the dialog it
-/// opens is fully there. Fails when no dialog came up, so a tap that
-/// missed cannot pass as a dialog that was checked.
-Future<void> _tapForDialog(WidgetTester tester, Finder target) async {
+/// Taps the widget number [at] of [candidates], scrolling to it first,
+/// and waits until the dialog it opens is fully there. Fails when no
+/// dialog came up, so a tap that missed cannot pass as a dialog that was
+/// checked.
+Future<void> _tapForDialog(
+  WidgetTester tester,
+  Finder candidates, {
+  int at = 0,
+}) async {
+  // In a very large font the list may not have built the row yet.
+  if (candidates.evaluate().length <= at) {
+    await tester.scrollUntilVisible(
+      candidates,
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+  }
+  final target = candidates.at(at);
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
   await tester.tap(target);
@@ -357,6 +406,25 @@ void main() {
             MediaQuery.withClampedTextScaling(
               minScaleFactor: 2,
               maxScaleFactor: 2,
+              child: localizedApp(locale: locale, home: c.build()),
+            ),
+          );
+          await tester.pump();
+          await _open(tester, c);
+
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('fits a small phone with text three times as large, '
+            '$locale', (tester) async {
+          tester.view.physicalSize = const Size(320, 568);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          await tester.pumpWidget(
+            MediaQuery.withClampedTextScaling(
+              minScaleFactor: 3,
+              maxScaleFactor: 3,
               child: localizedApp(locale: locale, home: c.build()),
             ),
           );
