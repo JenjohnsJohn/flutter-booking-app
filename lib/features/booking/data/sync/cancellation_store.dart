@@ -15,36 +15,32 @@ import 'package:write_outbox/write_outbox.dart';
 /// The app has to start whatever state the device is in, so this never
 /// throws:
 ///
-/// - A file that cannot be read as an outbox is moved aside (same name plus
-///   `.damaged`) and a new one is started. The cancellations in it are lost:
-///   their bookings are listed again and can be cancelled once more, which
-///   is better than a list of bookings that never loads. The old file is
-///   kept for a look at what went wrong.
-/// - Without a usable directory the cancellations are kept in memory for
-///   this run, as before.
+/// - A file with lines that cannot be read keeps the cancellations that
+///   can be read and goes on with those. The file as it was is copied
+///   aside first (same name plus `.damaged`) for a look at what went
+///   wrong, and [onDamaged] is told what was kept and what was not. The
+///   cancellations in the lost lines are gone: their bookings are listed
+///   again and can be cancelled once more, which is better than a list of
+///   bookings that never loads.
+/// - Without a usable directory, or with a file that cannot be read or
+///   written at all, the cancellations are kept in memory for this run.
 Future<OutboxStore> openCancellationStore(
-  Future<Directory> Function() supportDirectory,
-) async {
+  Future<Directory> Function() supportDirectory, {
+  void Function(OutboxFileRecovery recovery)? onDamaged,
+}) async {
   try {
     final directory = await supportDirectory();
-    final file = File('${directory.path}/outbox/cancellations.jsonl');
-    try {
-      return await _opened(file);
-    } on FormatException {
-      await file.rename('${file.path}.damaged');
-      return await _opened(file);
-    }
+    final store = FileOutboxStore(
+      File('${directory.path}/outbox/cancellations.jsonl'),
+    );
+    // Leaves a file that can be read alone, so it is asked at every start
+    // and a damaged file shows here, not in the middle of a cancellation.
+    final recovery = await store.recover();
+    if (recovery.wasDamaged) onDamaged?.call(recovery);
+    return store;
   } on Exception {
     // No directory (a platform without one, a plugin that is not there) or
     // a file system that refuses.
     return InMemoryOutboxStore();
   }
-}
-
-/// A store on [file] that has read it once, so a damaged file shows here
-/// and not in the middle of a cancellation.
-Future<OutboxStore> _opened(File file) async {
-  final store = FileOutboxStore(file);
-  await store.loadAll();
-  return store;
 }
