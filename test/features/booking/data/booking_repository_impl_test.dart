@@ -331,10 +331,8 @@ void main() {
       // The list was on screen when the customer cancelled.
       expect(await listedIds(), ['bkg-7', 'bkg-8']);
 
-      expect(
-        await repository.cancel('bkg-7'),
-        CancelOutcome.waitingForConnection,
-      );
+      // Not "waiting for a connection": the backend answered.
+      expect(await repository.cancel('bkg-7'), CancelOutcome.waitingForBackend);
       // From the copy now: the backend has asked for two minutes.
       expect(await listedIds(), ['bkg-8']);
 
@@ -347,6 +345,41 @@ void main() {
       now = now.add(const Duration(minutes: 1));
       expect(await repository.sendUnsentCancellations(), 0);
       verify(() => dataSource.cancelBooking('bkg-7')).called(1);
+    });
+
+    test('says which of the two it waits for: a busy backend only while '
+        'the time it asked for runs', () async {
+      var now = DateTime(2026, 12, 7, 9);
+      repository = _repositoryOn(dataSource, now: () => now);
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(const BackendBusy(Duration(minutes: 2)));
+      when(() => dataSource.cancelBooking('bkg-8'))
+          .thenThrow(const BackendUnreachable());
+
+      expect(await repository.cancel('bkg-7'), CancelOutcome.waitingForBackend);
+      // One second before the two minutes are over.
+      now = now.add(const Duration(minutes: 1, seconds: 59));
+      expect(await repository.cancel('bkg-8'), CancelOutcome.waitingForBackend);
+      verifyNever(() => dataSource.cancelBooking('bkg-8'));
+
+      // The time is over, and the phone has lost its connection.
+      now = now.add(const Duration(seconds: 1));
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(const BackendUnreachable());
+      expect(
+        await repository.cancel('bkg-8'),
+        CancelOutcome.waitingForConnection,
+      );
+    });
+
+    test('an attempt that failed in a way nobody can name waits for a '
+        'connection, not for the backend', () async {
+      when(() => dataSource.cancelBooking('bkg-7')).thenThrow(Exception('500'));
+
+      expect(
+        await repository.cancel('bkg-7'),
+        CancelOutcome.waitingForConnection,
+      );
     });
 
     test('is sent later, once, when the connection is back', () async {
@@ -1130,10 +1163,8 @@ void main() {
         'over', () async {
       await meetBusyBackend();
 
-      expect(
-        await repository.cancel('bkg-7'),
-        CancelOutcome.waitingForConnection,
-      );
+      // The backend was not even asked, and it is still the reason.
+      expect(await repository.cancel('bkg-7'), CancelOutcome.waitingForBackend);
       // Coming back to the app does not send it earlier.
       expect(await repository.sendUnsentCancellations(retryNow: true), 1);
       verifyNever(() => dataSource.cancelBooking(any()));
