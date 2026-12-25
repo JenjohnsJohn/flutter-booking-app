@@ -34,6 +34,7 @@ status table below is kept honest: only ticked items are in the repository.
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
 | The two lists of free times (booking and moving) say the same above their saved copy | done |
+| The note about unsent cancellations says "The server is busy right now" when that is why they wait | done |
 | A request that does not reach the backend is not a failed attempt: a cancellation waits for as long as the phone is offline | done |
 | A damaged outbox file keeps the cancellations that can still be read | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
@@ -428,8 +429,24 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   screen that moves a booking, and `SavedSlotsNote` reads "The server is
   busy right now. These times were free on ...". The second half of the
   sentence stays, because it is true for both reasons: a time in a copy
-  may be taken by now. Not done yet: the note about unsent cancellations
-  still says "as soon as you are online again".
+  may be taken by now.
+- **Unsent cancellations say what they wait for.** The note read "will be
+  sent as soon as you are online again" for a cancellation that a busy
+  server had sent away, to a customer who was online. `cancel` now has a
+  third outcome, `waitingForBackend`, next to `confirmed` and
+  `waitingForConnection`: the repository looks at the pause after the
+  flush, so it does not matter whether this cancellation got the busy
+  answer or was not sent at all because the pause was already running.
+  The state keeps it as `unsentBackendBusy`, apart from `backendBusy`,
+  which belongs to a saved copy: a cancellation can meet a busy server
+  while the list on screen is a fresh one. The note then reads
+  "Cancelled. The server is busy right now; this will be sent as soon as
+  it has time again." The newest answer counts for all that wait, since
+  they are sent together; loading and the quiet reload set it from the
+  answer to the bookings request. One gap is left on purpose: a "Try
+  again" on the note that gets nothing through keeps the sentence it had,
+  because the number alone does not say why. That takes the outbox's
+  report (`FlushReport.unreachable`) passed up, and is next.
 - **"Try again" on the note about unsent cancellations, and the list
   follows when one leaves the outbox.** A customer who sees "will be sent
   as soon as you are online again" and knows they are online had nothing to
