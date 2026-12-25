@@ -214,7 +214,12 @@ class BookingRepositoryImpl implements BookingRepository {
       await _updateCopy((bookings) => _removeById(bookings, bookingId));
       await _cancellations.flush();
       final waiting = await _cancellations.pendingBookingIds();
-      return waiting.contains(bookingId) ? .waitingForConnection : .confirmed;
+      if (!waiting.contains(bookingId)) return .confirmed;
+      // Asked after the flush: the answer to this very cancellation may
+      // have been the one that started the pause.
+      return _pause.remaining != null
+          ? .waitingForBackend
+          : .waitingForConnection;
     } on Exception catch (error) {
       throw BookingException('Could not cancel the booking', cause: error);
     }
