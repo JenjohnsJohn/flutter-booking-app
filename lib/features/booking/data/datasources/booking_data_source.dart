@@ -2,8 +2,11 @@
 /// the mapping to domain objects.
 ///
 /// Every method may throw a [BackendBusy] when the backend answered but
-/// does not take the request now. Any other exception that is not named at
-/// the method means the backend could not be reached.
+/// does not take the request now, and a [BackendUnreachable] when the
+/// request did not get as far as the backend. Any other exception that is
+/// not named at the method means the request failed and nobody knows
+/// more: the app treats it like a missing connection on the screen, and as
+/// a failed attempt where it repeats a request by itself.
 abstract interface class BookingDataSource {
   Future<List<Map<String, Object?>>> fetchSlots(
     String serviceId, {
@@ -55,6 +58,21 @@ class BackendBusy implements Exception {
 
   /// How long the backend asked to be left alone.
   final Duration retryAfter;
+}
+
+/// The request did not get as far as the backend: no connection, host not
+/// found, connection refused (a `SocketException` or a connect timeout
+/// once the real API is wired in). The sample data source never throws it.
+///
+/// It has a name of its own because the app repeats cancellations by
+/// itself and gives one up after a number of failed attempts. A phone
+/// that is offline for a day has not failed to cancel twenty times; it
+/// has not asked once.
+class BackendUnreachable implements Exception {
+  const BackendUnreachable([this.reason]);
+
+  /// What the client said, for a log. Not shown to the customer.
+  final String? reason;
 }
 
 /// Sample schedule used until the backend is wired in: hourly slots from
