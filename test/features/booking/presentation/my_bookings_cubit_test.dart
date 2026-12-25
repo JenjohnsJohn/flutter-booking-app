@@ -379,6 +379,334 @@ void main() {
     },
   );
 
+  group('cancellations that wait for a busy backend', () {
+    final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+    void stillWaiting(int count) =>
+        when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
+            .thenAnswer((_) async => count);
+
+    void outcome(CancelOutcome outcome) =>
+        when(() => cancelBooking(any())).thenAnswer((_) async => outcome);
+
+    void bookingsAre({required bool busy}) =>
+        when(() => getUpcomingBookings()).thenAnswer(
+          (_) async => busy
+              ? UpcomingBookings(_bookings, savedAt: savedAt, backendBusy: true)
+              : UpcomingBookings(_bookings),
+        );
+
+    Future<void> delivered() => Future<void>.delayed(Duration.zero);
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a cancellation the backend had no time for says so, on a list that '
+      'is not a copy',
+      setUp: () => outcome(CancelOutcome.waitingForBackend),
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings),
+      act: (cubit) => cubit.cancel(_wash),
+      expect: () => [
+        MyBookingsLoaded(_bookings, cancellingId: 'bkg-1'),
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'the newest answer counts: a cancellation that did not get out says '
+      'it is the connection now',
+      setUp: () => outcome(CancelOutcome.waitingForConnection),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) => cubit.cancel(_wash),
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+          cancellingId: 'bkg-1',
+        ),
+        MyBookingsLoaded([_bookings[1]], unsentCancellations: 2),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a cancellation that went through leaves the others as they were',
+      setUp: () => outcome(CancelOutcome.confirmed),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) => cubit.cancel(_wash),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          [_bookings[1]],
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+      ],
+    );
+
+    for (final (problem, error) in <(CancelProblem, BookingException)>[
+      (CancelProblem.tooLate, const CancellationTooLateException()),
+      (CancelProblem.failed, const BookingException('failed')),
+    ]) {
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'a cancellation that fails ($problem) leaves it as it was',
+        setUp: () => when(() => cancelBooking(any())).thenThrow(error),
+        build: build,
+        seed: () => MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+        act: (cubit) => cubit.cancel(_wash),
+        skip: 1,
+        expect: () => [
+          MyBookingsLoaded(
+            _bookings,
+            unsentCancellations: 1,
+            unsentBackendBusy: true,
+            cancelProblem: problem,
+          ),
+        ],
+      );
+    }
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'loading says it when the bookings are a copy because of a busy '
+      'backend and something waits',
+      setUp: () {
+        stillWaiting(2);
+        bookingsAre(busy: true);
+      },
+      build: build,
+      act: (cubit) => cubit.load(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          unsentBackendBusy: true,
+          savedAt: savedAt,
+          backendBusy: true,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'loading does not say it when nothing waits',
+      setUp: () => bookingsAre(busy: true),
+      build: build,
+      act: (cubit) => cubit.load(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(_bookings, savedAt: savedAt, backendBusy: true),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'loading takes it back when the backend answered',
+      setUp: () => stillWaiting(1),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) => cubit.load(),
+      skip: 1,
+      expect: () => [MyBookingsLoaded(_bookings, unsentCancellations: 1)],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" keeps it while it runs and when nothing got through',
+      setUp: () => stillWaiting(1),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) => cubit.sendUnsent(),
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+          isSendingUnsent: true,
+        ),
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that got one through goes by the reloaded bookings',
+      setUp: () => stillWaiting(1),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 2,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [MyBookingsLoaded(_bookings, unsentCancellations: 1)],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that got one through and then met a busy backend says so',
+      setUp: () {
+        stillWaiting(1);
+        bookingsAre(busy: true);
+      },
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+          savedAt: savedAt,
+          backendBusy: true,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      '"Try again" that got the last one through says nothing any more, '
+      'even when the reload fails',
+      setUp: () {
+        stillWaiting(0);
+        when(() => getUpcomingBookings())
+            .thenThrow(const BookingException('failed'));
+      },
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) => cubit.sendUnsent(),
+      skip: 1,
+      expect: () => [MyBookingsLoaded(_bookings)],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a number that goes up while the list is on screen keeps it',
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) async {
+        unsentChanges.add(2);
+        await delivered();
+      },
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 2,
+          unsentBackendBusy: true,
+        ),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a number that goes down keeps it until the reload, which decides',
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 2,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) async {
+        unsentChanges.add(1);
+        await delivered();
+      },
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+        ),
+        MyBookingsLoaded(_bookings, unsentCancellations: 1),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a number that goes down to nothing takes it back at once',
+      setUp: () => bookingsAre(busy: true),
+      build: build,
+      seed: () => MyBookingsLoaded(
+        _bookings,
+        unsentCancellations: 1,
+        unsentBackendBusy: true,
+      ),
+      act: (cubit) async {
+        unsentChanges.add(0);
+        await delivered();
+      },
+      expect: () => [
+        MyBookingsLoaded(_bookings),
+        // The reload met the busy backend; nothing waits, nothing to say.
+        MyBookingsLoaded(_bookings, savedAt: savedAt, backendBusy: true),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'a reload after a number that went down says it when the backend is '
+      'busy now',
+      setUp: () => bookingsAre(busy: true),
+      build: build,
+      seed: () => MyBookingsLoaded(_bookings, unsentCancellations: 2),
+      act: (cubit) async {
+        unsentChanges.add(1);
+        await delivered();
+      },
+      skip: 1,
+      expect: () => [
+        MyBookingsLoaded(
+          _bookings,
+          unsentCancellations: 1,
+          unsentBackendBusy: true,
+          savedAt: savedAt,
+          backendBusy: true,
+        ),
+      ],
+    );
+
+    test('two states that differ only in it are not equal', () {
+      expect(
+        MyBookingsLoaded(_bookings, unsentCancellations: 1),
+        isNot(
+          MyBookingsLoaded(
+            _bookings,
+            unsentCancellations: 1,
+            unsentBackendBusy: true,
+          ),
+        ),
+      );
+    });
+  });
+
   group('sendUnsent', () {
     void stillWaiting(int count) =>
         when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))

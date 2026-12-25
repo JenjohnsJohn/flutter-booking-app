@@ -43,6 +43,7 @@
   "cancelBookingTooLate": "Buchungen können bis {hours} Stunden vor Beginn storniert werden.",
   "cancelBookingFailed": "Die Buchung konnte nicht storniert werden.",
   "cancellationsUnsent": "{count, plural, =1{Storniert. Die Stornierung wird gesendet, sobald wieder eine Verbindung besteht.} other{{count} Stornierungen werden gesendet, sobald wieder eine Verbindung besteht.}}",
+  "cancellationsUnsentBusy": "{count, plural, =1{Storniert. Der Server ist gerade ausgelastet; die Stornierung wird gesendet, sobald er wieder Zeit hat.} other{{count} Stornierungen werden gesendet, sobald der Server wieder Zeit hat. Er ist gerade ausgelastet.}}",
   "actionReschedule": "Verlegen",
   "rescheduleTitle": "Buchung verlegen",
   "rescheduleCurrentTime": "Bisheriger Termin: {when}",
