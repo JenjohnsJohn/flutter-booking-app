@@ -41,6 +41,7 @@ status table below is kept honest: only ticked items are in the repository.
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Pulling "My bookings" down loads it again; the list stays on screen meanwhile, and when that fails | done |
 | "You have no upcoming bookings" can be pulled down too, anywhere on the page | done |
+| Pulling the catalogue down loads it again; the services and the search stay meanwhile, and when that fails | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -518,8 +519,15 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   `PageMessage` takes an `onRefresh` for it and then fills the page, so
   the pull works above and below the sentence and not only on it; the
   sentence stays where it was, and a long one still scrolls. The page
-  that says the load failed is not pulled: it has "Try again". Not done:
-  the catalogue and the free times cannot be pulled.
+  that says the load failed is not pulled: it has "Try again". The
+  catalogue is pulled the same way (`CatalogueCubit.refresh`): the
+  services stay, the search field does not move, and the new services
+  are narrowed by what is in the field when the answer arrives, which
+  may be more than was there when the pull began. "No services match"
+  and "No services are available right now" can be pulled too. Its
+  answer is dropped only when the catalogue was loaded another way
+  meanwhile; typing does not drop it. Not done: the two lists of free
+  times cannot be pulled.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list
