@@ -48,7 +48,11 @@ class CataloguePage extends StatelessWidget {
           // about it sits above the list.
           CatalogueLoaded(:final services, savedAt: null)
               when services.isEmpty =>
-            PageMessage(text: l10n.catalogueEmpty),
+            PageMessage(
+              text: l10n.catalogueEmpty,
+              // A service may have been added since.
+              onRefresh: context.read<CatalogueCubit>().refresh,
+            ),
           CatalogueLoaded(
             :final services,
             :final query,
@@ -65,40 +69,47 @@ class CataloguePage extends StatelessWidget {
                     onChanged: context.read<CatalogueCubit>().search,
                   ),
                 Expanded(
-                  child: CustomScrollView(
-                    slivers: [
-                      // Part of the list, so it scrolls away with the
-                      // services: with large text on a small screen a note
-                      // that stayed in place would leave them no room.
-                      if (savedAt != null)
-                        SliverToBoxAdapter(
-                          child: OfflineNote.withRetry(
-                            text: l10n.catalogueSaved(savedAt, savedAt),
-                            margin: const .fromLTRB(16, 4, 16, 8),
-                            onRetry: context.read<CatalogueCubit>().load,
+                  // Pulling the list down loads the catalogue again. With
+                  // a search that matches nothing the message is pulled:
+                  // it is part of the same scroll view.
+                  child: RefreshIndicator(
+                    onRefresh: context.read<CatalogueCubit>().refresh,
+                    child: CustomScrollView(
+                      slivers: [
+                        // Part of the list, so it scrolls away with the
+                        // services: with large text on a small screen a note
+                        // that stayed in place would leave them no room.
+                        if (savedAt != null)
+                          SliverToBoxAdapter(
+                            child: OfflineNote.withRetry(
+                              text: l10n.catalogueSaved(savedAt, savedAt),
+                              margin: const .fromLTRB(16, 4, 16, 8),
+                              onRetry: context.read<CatalogueCubit>().load,
+                            ),
                           ),
-                        ),
-                      if (services.isNotEmpty && matches.isEmpty)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: PageMessage(
-                            text: l10n.catalogueNoMatches(query.trim()),
-                            scrolls: false,
+                        if (services.isNotEmpty && matches.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: PageMessage(
+                              text: l10n.catalogueNoMatches(query.trim()),
+                              scrolls: false,
+                            ),
+                          )
+                        else
+                          SliverList.separated(
+                            itemCount: matches.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (_, index) {
+                              final service = matches[index];
+                              return _ServiceTile(
+                                service: service,
+                                onTap: () => onServiceSelected(service),
+                              );
+                            },
                           ),
-                        )
-                      else
-                        SliverList.separated(
-                          itemCount: matches.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (_, index) {
-                            final service = matches[index];
-                            return _ServiceTile(
-                              service: service,
-                              onTap: () => onServiceSelected(service),
-                            );
-                          },
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
