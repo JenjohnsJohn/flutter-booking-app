@@ -15,8 +15,12 @@ class PageMessage extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.scrolls = true,
+    this.onRefresh,
     super.key,
-  });
+  }) : assert(
+         onRefresh == null || scrolls,
+         'A message that can be pulled down does the scrolling itself.',
+       );
 
   /// The whole sentence, already in the language of the app.
   final String text;
@@ -35,6 +39,15 @@ class PageMessage extends StatelessWidget {
   /// False where the message already sits inside something that scrolls,
   /// for example below a note in a list. It then takes the height it needs.
   final bool scrolls;
+
+  /// With it the message can be pulled down like a list, and the indicator
+  /// turns until the future completes. For a page whose content may have
+  /// arrived meanwhile ("nothing to list"), not for one that reports how
+  /// an action ended.
+  ///
+  /// The message then fills the space it has, so that a pull works
+  /// anywhere on the page and not only on the sentence.
+  final RefreshCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -60,10 +73,31 @@ class PageMessage extends StatelessWidget {
       ],
     );
     const padding = EdgeInsets.all(24);
-    return Center(
-      child: scrolls
-          ? SingleChildScrollView(padding: padding, child: content)
-          : Padding(padding: padding, child: content),
+    final onRefresh = this.onRefresh;
+    if (onRefresh == null) {
+      return Center(
+        child: scrolls
+            ? SingleChildScrollView(padding: padding, child: content)
+            : Padding(padding: padding, child: content),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          // A short message does not scroll by itself, and what does not
+          // scroll cannot be pulled.
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            // At least as tall as the page: the sentence stays in the
+            // middle, and a long one still scrolls.
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(padding: padding, child: content),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
