@@ -130,6 +130,44 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     }
   }
 
+  /// Does what [load] does while the list stays on screen, for a pull
+  /// down on it: sends the waiting cancellations, also the ones that
+  /// failed a moment ago, then asks for the bookings.
+  ///
+  /// The returned future completes when that is over, whatever came of
+  /// it, so the page knows when to take its indicator away. When the
+  /// request fails the list stays as it is: what is on screen is better
+  /// than a page that says it could not load. A note about a
+  /// cancellation that did not go through leaves with the old list.
+  ///
+  /// The result is dropped when anything else happened meanwhile. The
+  /// number of waiting cancellations is one such thing: when it goes
+  /// down, [_reloadQuietly] asks for the bookings already.
+  ///
+  /// Does nothing unless a list is shown, and nothing while a booking is
+  /// being cancelled or [sendUnsent] runs.
+  Future<void> refresh() async {
+    final shown = state;
+    if (shown is! MyBookingsLoaded || shown.isBusy) return;
+    try {
+      final unsent = await _sendUnsentCancellations(retryNow: true);
+      if (isClosed || !identical(state, shown)) return;
+      final upcoming = await _getUpcomingBookings();
+      if (isClosed || !identical(state, shown)) return;
+      emit(
+        MyBookingsLoaded(
+          upcoming.bookings,
+          unsentCancellations: unsent.count,
+          unsentBackendBusy: unsent.count > 0 && upcoming.backendBusy,
+          savedAt: upcoming.savedAt,
+          backendBusy: upcoming.backendBusy,
+        ),
+      );
+    } on BookingException {
+      // What is on screen is still the best there is.
+    }
+  }
+
   /// Tries to send the waiting cancellations now, for a tap on "Try again"
   /// in the note about them. The list stays on screen meanwhile, with
   /// [MyBookingsLoaded.isSendingUnsent] set.
