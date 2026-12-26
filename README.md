@@ -39,6 +39,7 @@ status table below is kept honest: only ticked items are in the repository.
 | A request that does not reach the backend is not a failed attempt: a cancellation waits for as long as the phone is offline | done |
 | A damaged outbox file keeps the cancellations that can still be read | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
+| Pulling "My bookings" down loads it again; the list stays on screen meanwhile, and when that fails | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -500,6 +501,18 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   booking whose cancellation was given up is back at once, and a saved copy
   is replaced by the real list when the connection has returned. An answer
   that arrives after the customer started something else is dropped.
+- **Pulling the list down loads it again, and the list stays.** A list
+  that is up to date had nothing to load it again with: "Try again" is
+  only there on a saved copy or a failed load, and it empties the screen
+  for a progress indicator. A pull does what loading does (the waiting
+  cancellations first, also the ones not due yet, then the bookings) with
+  the list on screen, and the indicator stays until the answer is there.
+  When the request fails nothing changes: the list on screen is better
+  than a page that says it could not load. The same rule as for the quiet
+  reload holds: an answer that arrives after the customer started
+  something else is dropped, and while a cancellation runs a pull shows
+  no indicator at all, because nothing would be loaded. Not done: the
+  empty page ("You have no bookings") and the catalogue cannot be pulled.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list
