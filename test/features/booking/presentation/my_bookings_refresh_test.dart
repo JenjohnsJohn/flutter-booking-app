@@ -99,6 +99,26 @@ void main() {
     );
 
     blocTest<MyBookingsCubit, MyBookingsState>(
+      'puts a booking made elsewhere in place of "no bookings"',
+      build: build,
+      seed: () => const MyBookingsLoaded([]),
+      act: (cubit) => cubit.refresh(),
+      expect: () => [MyBookingsLoaded(_bookings)],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'emits nothing when there is still no booking',
+      build: build,
+      setUp: () =>
+          when(() => getUpcomingBookings())
+              .thenAnswer((_) async => const UpcomingBookings([])),
+      seed: () => const MyBookingsLoaded([]),
+      act: (cubit) => cubit.refresh(),
+      expect: () => const <MyBookingsState>[],
+      verify: (_) => verify(() => getUpcomingBookings()).called(1),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
       'sends the waiting cancellations before it asks for the bookings',
       build: build,
       seed: () => MyBookingsLoaded([_bookings[1]], unsentCancellations: 2),
@@ -425,6 +445,166 @@ void main() {
       await tester.pumpAndSettle();
 
       verifyNever(() => cubit.refresh());
+    });
+  });
+
+  group('pulling "You have no upcoming bookings" down', () {
+    late _MockMyBookingsCubit cubit;
+    late Completer<void> refreshed;
+    late int browseCalls;
+
+    setUp(() => cubit = _MockMyBookingsCubit());
+
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      Locale locale = const Locale('en'),
+    }) {
+      // Made here, not in setUp: see the group above.
+      refreshed = Completer<void>();
+      browseCalls = 0;
+      when(() => cubit.refresh()).thenAnswer((_) => refreshed.future);
+      when(() => cubit.state).thenReturn(const MyBookingsLoaded([]));
+      return tester.pumpWidget(
+        localizedApp(
+          locale: locale,
+          home: BlocProvider<MyBookingsCubit>.value(
+            value: cubit,
+            child: MyBookingsPage(
+              onBrowseServices: () => browseCalls++,
+              onReschedule: (_) {},
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('asks the cubit once, and keeps the sentence and the '
+        'indicator until the cubit is done', (tester) async {
+      await pumpPage(tester);
+
+      await tester.drag(
+        find.text('You have no upcoming bookings.'),
+        const Offset(0, 300),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      verify(() => cubit.refresh()).called(1);
+      verifyNever(() => cubit.load(retryNow: any(named: 'retryNow')));
+      expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+      expect(find.text('You have no upcoming bookings.'), findsOneWidget);
+
+      refreshed.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+    });
+
+    testWidgets('works from the empty part of the page, below the app bar', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      final bar = tester.getRect(find.byType(AppBar));
+      final sentence = tester.getRect(
+        find.text('You have no upcoming bookings.'),
+      );
+      final start = Offset(sentence.center.dx, bar.bottom + 40);
+      expect(start.dy, lessThan(sentence.top - 40));
+
+      await tester.dragFrom(start, const Offset(0, 300));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      verify(() => cubit.refresh()).called(1);
+      refreshed.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('works in German', (tester) async {
+      await pumpPage(tester, locale: const Locale('de'));
+
+      await tester.drag(
+        find.text('Es stehen keine Buchungen an.'),
+        const Offset(0, 300),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      verify(() => cubit.refresh()).called(1);
+      refreshed.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the button to the catalogue works as before', (tester) async {
+      await pumpPage(tester);
+
+      await tester.tap(find.text('Browse services'));
+      await tester.pumpAndSettle();
+
+      expect(browseCalls, 1);
+      verifyNever(() => cubit.refresh());
+    });
+
+    testWidgets('the bookings that arrive take the place of the sentence', (
+      tester,
+    ) async {
+      final states = StreamController<MyBookingsState>();
+      addTearDown(states.close);
+      whenListen(
+        cubit,
+        states.stream,
+        initialState: const MyBookingsLoaded([]),
+      );
+      refreshed = Completer<void>();
+      when(() => cubit.refresh()).thenAnswer((_) => refreshed.future);
+      await tester.pumpWidget(
+        localizedApp(
+          home: BlocProvider<MyBookingsCubit>.value(
+            value: cubit,
+            child: MyBookingsPage(
+              onBrowseServices: () {},
+              onReschedule: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.drag(
+        find.text('You have no upcoming bookings.'),
+        const Offset(0, 300),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      states.add(MyBookingsLoaded(_bookings));
+      refreshed.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('You have no upcoming bookings.'), findsNothing);
+      expect(find.text('Wash'), findsOneWidget);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+    });
+
+    testWidgets('the page with a failed load cannot be pulled', (tester) async {
+      when(() => cubit.state).thenReturn(const MyBookingsFailure());
+      await tester.pumpWidget(
+        localizedApp(
+          home: BlocProvider<MyBookingsCubit>.value(
+            value: cubit,
+            child: MyBookingsPage(
+              onBrowseServices: () {},
+              onReschedule: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.drag(find.byType(FilledButton), const Offset(0, 300));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      // It has "Try again", and `refresh` does nothing without a list.
+      verifyNever(() => cubit.refresh());
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
     });
   });
 }
