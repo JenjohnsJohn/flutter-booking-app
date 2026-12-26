@@ -87,44 +87,54 @@ class _BookingList extends StatelessWidget {
     final unsentText = state.unsentBackendBusy
         ? l10n.cancellationsUnsentBusy(state.unsentCancellations)
         : l10n.cancellationsUnsent(state.unsentCancellations);
-    return ListView(
-      padding: const .symmetric(vertical: 8),
-      children: [
-        if (problem != null) ProblemNote(text: problem),
-        if (state.savedAt case final savedAt?)
-          OfflineNote.withRetry(
-            text: state.backendBusy
-                ? l10n.bookingsSavedBusy(savedAt, savedAt)
-                : l10n.bookingsSaved(savedAt, savedAt),
-            margin: _noteMargin,
-            // Not while a cancellation runs: loading would drop its result.
-            onRetry: state.isBusy
-                ? null
-                : () => context.read<MyBookingsCubit>().load(retryNow: true),
-          ),
-        if (state.unsentCancellations > 0)
-          // With a saved copy the note above already has "Try again", and
-          // loading sends the cancellations first. Two buttons with the
-          // same label would leave the customer guessing which to press.
-          if (state.savedAt == null)
+    return RefreshIndicator(
+      onRefresh: context.read<MyBookingsCubit>().refresh,
+      // Not while a cancellation runs: the cubit would not load then, and
+      // an indicator that goes away at once looks like "nothing new".
+      notificationPredicate: (notification) =>
+          !state.isBusy && defaultScrollNotificationPredicate(notification),
+      child: ListView(
+        // No physics of its own: as the page's primary scroll view the
+        // list can be pulled also when one booking does not fill the
+        // screen.
+        padding: const .symmetric(vertical: 8),
+        children: [
+          if (problem != null) ProblemNote(text: problem),
+          if (state.savedAt case final savedAt?)
             OfflineNote.withRetry(
-              text: unsentText,
+              text: state.backendBusy
+                  ? l10n.bookingsSavedBusy(savedAt, savedAt)
+                  : l10n.bookingsSaved(savedAt, savedAt),
               margin: _noteMargin,
+              // Not while a cancellation runs: loading would drop its result.
               onRetry: state.isBusy
                   ? null
-                  : context.read<MyBookingsCubit>().sendUnsent,
-            )
-          else
-            OfflineNote(text: unsentText, margin: _noteMargin),
-        for (final upcoming in state.bookings)
-          _BookingTile(
-            upcoming: upcoming,
-            isCancelling: upcoming.booking.id == state.cancellingId,
-            // One cancellation at a time, and nothing else meanwhile.
-            isLocked: state.isBusy,
-            onReschedule: () => onReschedule(upcoming.booking),
-          ),
-      ],
+                  : () => context.read<MyBookingsCubit>().load(retryNow: true),
+            ),
+          if (state.unsentCancellations > 0)
+            // With a saved copy the note above already has "Try again", and
+            // loading sends the cancellations first. Two buttons with the
+            // same label would leave the customer guessing which to press.
+            if (state.savedAt == null)
+              OfflineNote.withRetry(
+                text: unsentText,
+                margin: _noteMargin,
+                onRetry: state.isBusy
+                    ? null
+                    : context.read<MyBookingsCubit>().sendUnsent,
+              )
+            else
+              OfflineNote(text: unsentText, margin: _noteMargin),
+          for (final upcoming in state.bookings)
+            _BookingTile(
+              upcoming: upcoming,
+              isCancelling: upcoming.booking.id == state.cancellingId,
+              // One cancellation at a time, and nothing else meanwhile.
+              isLocked: state.isBusy,
+              onReschedule: () => onReschedule(upcoming.booking),
+            ),
+        ],
+      ),
     );
   }
 }
