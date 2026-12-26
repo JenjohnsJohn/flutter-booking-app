@@ -40,6 +40,7 @@ status table below is kept honest: only ticked items are in the repository.
 | A damaged outbox file keeps the cancellations that can still be read | done |
 | My bookings without a connection: the list of the last load, marked as such | done |
 | Pulling "My bookings" down loads it again; the list stays on screen meanwhile, and when that fails | done |
+| "You have no upcoming bookings" can be pulled down too, anywhere on the page | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -511,8 +512,14 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   than a page that says it could not load. The same rule as for the quiet
   reload holds: an answer that arrives after the customer started
   something else is dropped, and while a cancellation runs a pull shows
-  no indicator at all, because nothing would be loaded. Not done: the
-  empty page ("You have no bookings") and the catalogue cannot be pulled.
+  no indicator at all, because nothing would be loaded. The page that
+  says "You have no upcoming bookings" can be pulled as well: that is
+  where a customer waits for a booking someone else made for them.
+  `PageMessage` takes an `onRefresh` for it and then fills the page, so
+  the pull works above and below the sentence and not only on it; the
+  sentence stays where it was, and a long one still scrolls. The page
+  that says the load failed is not pulled: it has "Try again". Not done:
+  the catalogue and the free times cannot be pulled.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list

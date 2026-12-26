@@ -51,6 +51,10 @@ class MyBookingsPage extends StatelessWidget {
               text: l10n.bookingsEmpty,
               actionLabel: l10n.actionBrowseServices,
               onAction: onBrowseServices,
+              // A booking made elsewhere shows up without leaving the
+              // page. Nothing runs that a pull could spoil: this state has
+              // no booking to cancel and no cancellation waiting.
+              onRefresh: context.read<MyBookingsCubit>().refresh,
             ),
           MyBookingsLoaded() => _BookingList(
             state: state,
