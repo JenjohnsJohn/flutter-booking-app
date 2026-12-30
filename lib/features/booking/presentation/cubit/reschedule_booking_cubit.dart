@@ -53,6 +53,50 @@ class RescheduleBookingCubit extends Cubit<RescheduleBookingState> {
     }
   }
 
+  /// Loads the booking and its free times again while they stay on screen,
+  /// for a pull on the list. No loading state: the page shows its own
+  /// indicator until the future completes.
+  ///
+  /// A time that someone else took goes, one that became free arrives, and
+  /// a note about a move that did not go through leaves with the old
+  /// list. The answer can be the saved copy, when the connection went
+  /// after the times were loaded; the page then says so. When the booking
+  /// is no longer among the upcoming ones the page says that instead of
+  /// offering times for it.
+  ///
+  /// When a request fails nothing changes: what is on screen is still the
+  /// best there is. The result is dropped when anything else happened
+  /// meanwhile, a move above all, whose answer must not be overwritten.
+  ///
+  /// Does nothing unless the times are shown, and nothing while the
+  /// booking is being moved.
+  Future<void> refresh(String bookingId) async {
+    final shown = state;
+    if (shown is! RescheduleBookingReady || shown.movingTo != null) return;
+    try {
+      final upcoming = (await _getUpcomingBookings()).bookings
+          .where((upcoming) => upcoming.booking.id == bookingId)
+          .firstOrNull;
+      if (isClosed || !identical(state, shown)) return;
+      if (upcoming == null) {
+        emit(const RescheduleBookingNotFound());
+        return;
+      }
+      final free = await _getAvailableSlots(upcoming.booking.serviceId);
+      if (isClosed || !identical(state, shown)) return;
+      emit(
+        RescheduleBookingReady(
+          upcoming: upcoming,
+          slots: free.slots,
+          slotsSavedAt: free.savedAt,
+          slotsBackendBusy: free.backendBusy,
+        ),
+      );
+    } on BookingException {
+      // What is on screen is still the best there is.
+    }
+  }
+
   /// Moves the booking to [slot].
   ///
   /// Does nothing while another move is running. When it fails the booking
