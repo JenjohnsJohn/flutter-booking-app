@@ -57,6 +57,8 @@ class RescheduleBookingPage extends StatelessWidget {
             state: state,
             onRetry: () =>
                 context.read<RescheduleBookingCubit>().load(bookingId),
+            onRefresh: () =>
+                context.read<RescheduleBookingCubit>().refresh(bookingId),
           ),
           RescheduleBookingDone(:final booking) => PageMessage(
             icon: Icons.check_circle_outline,
@@ -77,13 +79,22 @@ class RescheduleBookingPage extends StatelessWidget {
 /// the list and scroll away with the times; only the progress bar stays in
 /// place. Because a problem is said at the top, the list goes back to the
 /// top when one comes up.
+///
+/// The list can be pulled down to load the booking and the times again.
 class _Picker extends StatefulWidget {
-  const _Picker({required this.state, required this.onRetry});
+  const _Picker({
+    required this.state,
+    required this.onRetry,
+    required this.onRefresh,
+  });
 
   final RescheduleBookingReady state;
 
   /// Loads the booking and the free times again.
   final VoidCallback onRetry;
+
+  /// Loads them again while the list stays, for a pull.
+  final RefreshCallback onRefresh;
 
   @override
   State<_Picker> createState() => _PickerState();
@@ -188,6 +199,10 @@ class _PickerState extends State<_Picker> {
                 ? null
                 : (slot) => _askAndMove(context, slot),
             header: header,
+            onRefresh: widget.onRefresh,
+            // Not while a move runs: the cubit would not load then, and an
+            // indicator that goes away at once looks like "nothing new".
+            canRefresh: !isMoving,
             empty: PageMessage(
               text: l10n.slotsEmpty(GetAvailableSlots.windowDays),
               scrolls: false,
