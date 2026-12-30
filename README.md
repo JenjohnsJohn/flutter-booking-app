@@ -43,6 +43,7 @@ status table below is kept honest: only ticked items are in the repository.
 | "You have no upcoming bookings" can be pulled down too, anywhere on the page | done |
 | Pulling the catalogue down loads it again; the services and the search stay meanwhile, and when that fails | done |
 | Pulling the free times of a service down loads them again; the times stay meanwhile, and when that fails | done |
+| Pulling the page that moves a booking down loads the booking and its free times again; not while the move is being sent | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -533,8 +534,16 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   `SlotList` takes an `onRefresh` and then moves under a finger also
   when its times do not fill the page or there are none. A pull on
   current times can come back with the saved copy and its note, when
-  the connection went meanwhile. Not done: the times on the page that
-  moves a booking cannot be pulled.
+  the connection went meanwhile. The page that moves a booking is
+  pulled as well (`RescheduleBookingCubit.refresh`): the booking is
+  read again with its times, so a booking that was cancelled meanwhile
+  gets the page that says so, and a note about a move that did not go
+  through leaves with the old list. While the move is being sent a
+  pull shows no indicator and loads nothing, and an answer that
+  arrives after a move began is dropped: the list must not unlock
+  under a request that is still out. `SlotList` takes `canRefresh`
+  for that; leaving `onRefresh` out during the move would build
+  another list, and the customer would be back at its top.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list

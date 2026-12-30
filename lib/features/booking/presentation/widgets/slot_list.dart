@@ -17,6 +17,7 @@ class SlotList extends StatelessWidget {
     this.empty,
     this.controller,
     this.onRefresh,
+    this.canRefresh = true,
     super.key,
   });
 
@@ -42,6 +43,12 @@ class SlotList extends StatelessWidget {
   /// its times do not fill the page, or there are none: what does not
   /// scroll cannot be pulled.
   final RefreshCallback? onRefresh;
+
+  /// False while a pull would load nothing: it then shows no indicator
+  /// and calls nothing. Leaving [onRefresh] out for that time would build
+  /// another list, and the customer would be back at its top. Without
+  /// [onRefresh] it has no meaning.
+  final bool canRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +107,12 @@ class SlotList extends StatelessWidget {
     );
     return onRefresh == null
         ? list
-        : RefreshIndicator(onRefresh: onRefresh, child: list);
+        : RefreshIndicator(
+            onRefresh: onRefresh,
+            notificationPredicate: (notification) =>
+                canRefresh && defaultScrollNotificationPredicate(notification),
+            child: list,
+          );
   }
 
   static bool _isSameDay(DateTime a, DateTime b) =>
