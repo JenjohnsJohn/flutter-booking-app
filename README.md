@@ -543,7 +543,12 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   arrives after a move began is dropped: the list must not unlock
   under a request that is still out. `SlotList` takes `canRefresh`
   for that; leaving `onRefresh` out during the move would build
-  another list, and the customer would be back at its top.
+  another list, and the customer would be back at its top. A time can
+  be tapped while a pull is still out, and its answer then arrives
+  under the question "Move the booking to this time?". The question
+  stays and keeps the time that was tapped, also when that time has
+  left the list: "Move booking" sends it, and the backend says whether
+  it is still free, since the list may be a copy.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list
