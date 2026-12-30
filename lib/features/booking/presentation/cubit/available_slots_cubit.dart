@@ -34,4 +34,40 @@ class AvailableSlotsCubit extends Cubit<AvailableSlotsState> {
       emit(const AvailableSlotsFailure());
     }
   }
+
+  /// Loads the free times again while they stay on screen, for a pull on
+  /// the list. No progress indicator in place of the list: the page shows
+  /// its own until the future completes.
+  ///
+  /// When the request fails the times on screen stay, they are still the
+  /// best there is. The result is dropped when [load] or another
+  /// [refresh] replaced the times meanwhile.
+  ///
+  /// The answer can be the saved copy, when the connection went or the
+  /// backend got busy after the times were loaded: the page then says so,
+  /// which is more than the list it had could.
+  ///
+  /// Does nothing until the times are loaded.
+  Future<void> refresh(String serviceId) async {
+    final shown = state;
+    if (shown is! AvailableSlotsLoaded) return;
+    try {
+      final snapshot = await _getAvailableSlots(serviceId);
+      final current = state;
+      if (isClosed ||
+          current is! AvailableSlotsLoaded ||
+          !identical(current.slots, shown.slots)) {
+        return;
+      }
+      emit(
+        AvailableSlotsLoaded(
+          snapshot.slots,
+          savedAt: snapshot.savedAt,
+          backendBusy: snapshot.backendBusy,
+        ),
+      );
+    } on BookingException {
+      // What is on screen is still the best there is.
+    }
+  }
 }

@@ -16,6 +16,7 @@ class SlotList extends StatelessWidget {
     this.header,
     this.empty,
     this.controller,
+    this.onRefresh,
     super.key,
   });
 
@@ -36,13 +37,23 @@ class SlotList extends StatelessWidget {
   /// For a page that has to bring the top of the list back into view.
   final ScrollController? controller;
 
+  /// With it the list can be pulled down, and the indicator turns until
+  /// the future completes. The list then moves under a finger also when
+  /// its times do not fill the page, or there are none: what does not
+  /// scroll cannot be pulled.
+  final RefreshCallback? onRefresh;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final onSlotSelected = this.onSlotSelected;
-    return CustomScrollView(
+    final onRefresh = this.onRefresh;
+    final list = CustomScrollView(
       controller: controller,
+      // Said here because a list with a [controller] of its own is not
+      // always scrollable by default.
+      physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
       slivers: [
         if (header case final header?) SliverToBoxAdapter(child: header),
         if (slots.isEmpty)
@@ -87,6 +98,9 @@ class SlotList extends StatelessWidget {
           ),
       ],
     );
+    return onRefresh == null
+        ? list
+        : RefreshIndicator(onRefresh: onRefresh, child: list);
   }
 
   static bool _isSameDay(DateTime a, DateTime b) =>

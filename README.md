@@ -42,6 +42,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Pulling "My bookings" down loads it again; the list stays on screen meanwhile, and when that fails | done |
 | "You have no upcoming bookings" can be pulled down too, anywhere on the page | done |
 | Pulling the catalogue down loads it again; the services and the search stay meanwhile, and when that fails | done |
+| Pulling the free times of a service down loads them again; the times stay meanwhile, and when that fails | done |
 | Catalogue and service details without a connection: the services of the last load, marked as such | done |
 | Free times without a connection: the times of the last load, marked as such | done |
 | English / German localisation: app strings, durations, prices, dates, times | done |
@@ -526,8 +527,14 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   may be more than was there when the pull began. "No services match"
   and "No services are available right now" can be pulled too. Its
   answer is dropped only when the catalogue was loaded another way
-  meanwhile; typing does not drop it. Not done: the two lists of free
-  times cannot be pulled.
+  meanwhile; typing does not drop it. The free times of a service are
+  pulled too (`AvailableSlotsCubit.refresh`), where it matters most: a
+  time that someone else took goes, one that became free arrives.
+  `SlotList` takes an `onRefresh` and then moves under a finger also
+  when its times do not fill the page or there are none. A pull on
+  current times can come back with the saved copy and its note, when
+  the connection went meanwhile. Not done: the times on the page that
+  moves a booking cannot be pulled.
 - **An unsent cancellation survives a restart.** The outbox is kept in a
   file in the app's support directory (one JSON line per cancellation,
   written to a temporary file and renamed, so a crash leaves the old list

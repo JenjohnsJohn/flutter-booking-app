@@ -40,6 +40,9 @@ class AvailableSlotsPage extends StatelessWidget {
             SlotList(
               slots: slots,
               onSlotSelected: onSlotSelected,
+              // Also with no times: one may have become free.
+              onRefresh: () =>
+                  context.read<AvailableSlotsCubit>().refresh(serviceId),
               // Part of the list, so it scrolls away with the times.
               header: savedAt == null
                   ? null
