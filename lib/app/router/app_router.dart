@@ -116,9 +116,9 @@ GoRouter createAppRouter(
           child: Builder(
             builder: (context) => MyBookingsPage(
               onBrowseServices: () => context.go(AppRoutes.catalogue),
-              onReschedule: (booking) async {
+              onReschedule: (bookingId) async {
                 final bookings = context.read<MyBookingsCubit>();
-                await context.push(AppRoutes.rescheduleBooking(booking.id));
+                await context.push(AppRoutes.rescheduleBooking(bookingId));
                 // Back on this screen the booking may have a new time.
                 if (!bookings.isClosed) await bookings.load();
               },
