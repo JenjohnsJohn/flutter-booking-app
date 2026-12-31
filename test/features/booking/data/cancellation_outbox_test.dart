@@ -471,6 +471,110 @@ void main() {
     });
   });
 
+  group('flush answers with the bookings whose cancellation it gave up:', () {
+    /// Fails all attempts but the last one, an hour apart.
+    Future<void> failAllButTheLastAttempt(String bookingId) async {
+      await outbox.add(bookingId);
+      for (var i = 1; i < CancellationOutbox.maxAttempts; i++) {
+        expect(await outbox.flush(), isEmpty);
+        now = now.add(const Duration(hours: 1));
+      }
+      expect(await outbox.pendingBookingIds(), contains(bookingId));
+    }
+
+    test('none when the cancellation was sent', () async {
+      online = true;
+      await outbox.add('bkg-7');
+
+      expect(await outbox.flush(), isEmpty);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('none while it still waits, and the booking with the attempt '
+        'that was the last', () async {
+      await failAllButTheLastAttempt('bkg-7');
+
+      expect(await outbox.flush(), {'bkg-7'});
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('once: the flush after it has nothing to say', () async {
+      await failAllButTheLastAttempt('bkg-7');
+      await outbox.flush();
+      now = now.add(const Duration(hours: 1));
+
+      expect(await outbox.flush(), isEmpty);
+      expect(await outbox.flush(retryNow: true), isEmpty);
+    });
+
+    test('none when the last attempt went through', () async {
+      await failAllButTheLastAttempt('bkg-7');
+      online = true;
+
+      expect(await outbox.flush(), isEmpty);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('only the one that ran out of attempts, not the one that was '
+        'sent in the same flush or the one that waits on', () async {
+      await failAllButTheLastAttempt('bkg-7');
+      when(() => dataSource.cancelBooking('bkg-8')).thenAnswer((_) async {});
+      await outbox.add('bkg-8');
+      await outbox.add('bkg-9');
+
+      expect(await outbox.flush(), {'bkg-7'});
+      expect(requestsFor('bkg-8'), 1);
+      expect(await outbox.pendingBookingIds(), {'bkg-9'});
+    });
+
+    test('two in one flush', () async {
+      await outbox.add('bkg-8');
+      await failAllButTheLastAttempt('bkg-7');
+
+      expect(await outbox.flush(), {'bkg-7', 'bkg-8'});
+    });
+
+    test('also when the last answer was a busy backend', () async {
+      await failAllButTheLastAttempt('bkg-7');
+      busyFor = const Duration(seconds: 1);
+
+      expect(await outbox.flush(), {'bkg-7'});
+    });
+
+    test('never for a backend that cannot be reached', () async {
+      await failAllButTheLastAttempt('bkg-7');
+      reachable = false;
+
+      for (var i = 0; i < 3; i++) {
+        expect(await outbox.flush(), isEmpty);
+        now = now.add(const Duration(hours: 1));
+      }
+      expect(await outbox.pendingBookingIds(), {'bkg-7'});
+    });
+
+    test('none while the backend is left alone: nothing is sent, and the '
+        'last attempt is still to come', () async {
+      final pause = BackendPause(now: () => now);
+      outbox = CancellationOutbox(
+        dataSource,
+        store: InMemoryOutboxStore(),
+        pause: pause,
+        now: () => now,
+      );
+      await failAllButTheLastAttempt('bkg-7');
+      clearInteractions(dataSource);
+      // Another request got the busy answer.
+      pause.start(const Duration(minutes: 5));
+
+      expect(await outbox.flush(), isEmpty);
+      expect(await outbox.flush(retryNow: true), isEmpty);
+      verifyNever(() => dataSource.cancelBooking(any()));
+
+      now = now.add(const Duration(minutes: 5));
+      expect(await outbox.flush(), {'bkg-7'});
+    });
+  });
+
   test('an exception without a name is a failed attempt: the cancellation '
       'is given up after the usual number', () async {
     await outbox.add('bkg-7');
