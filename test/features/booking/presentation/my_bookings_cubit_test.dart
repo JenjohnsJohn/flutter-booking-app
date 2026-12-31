@@ -334,6 +334,67 @@ void main() {
     await cubit.close();
   });
 
+  group('a list that changed since the row was tapped', () {
+    // The same booking after it was moved on another device.
+    final washMoved = Booking(
+      id: 'bkg-1',
+      serviceId: 'svc-1',
+      start: DateTime(2026, 12, 11, 9),
+    );
+    final moved = [
+      _bookings[1],
+      UpcomingBooking(booking: washMoved, serviceName: 'Wash'),
+    ];
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'cancels the booking as the list has it now, not as it was handed in',
+      build: build,
+      seed: () => MyBookingsLoaded(moved),
+      act: (cubit) => cubit.cancel(_wash),
+      expect: () => [
+        MyBookingsLoaded(moved, cancellingId: 'bkg-1'),
+        MyBookingsLoaded([_bookings[1]]),
+      ],
+      verify: (_) {
+        // The use case judges the start, so it has to get the real one.
+        verify(() => cancelBooking(washMoved)).called(1);
+        verifyNever(() => cancelBooking(_wash));
+      },
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'says "too late" for the start the booking has now',
+      setUp: () =>
+          when(() => cancelBooking(washMoved))
+              .thenThrow(const CancellationTooLateException()),
+      build: build,
+      seed: () => MyBookingsLoaded(moved),
+      act: (cubit) => cubit.cancel(_wash),
+      expect: () => [
+        MyBookingsLoaded(moved, cancellingId: 'bkg-1'),
+        MyBookingsLoaded(moved, cancelProblem: CancelProblem.tooLate),
+      ],
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'does nothing for a booking that left the list',
+      build: build,
+      seed: () => MyBookingsLoaded([_bookings[1]], unsentCancellations: 1),
+      act: (cubit) => cubit.cancel(_wash),
+      expect: () => const <MyBookingsState>[],
+      verify: (_) => verifyNever(() => cancelBooking(any())),
+    );
+
+    blocTest<MyBookingsCubit, MyBookingsState>(
+      'does nothing when no booking is left',
+      build: build,
+      seed: () => const MyBookingsLoaded([]),
+      act: (cubit) => cubit.cancel(_wash),
+      expect: () => const <MyBookingsState>[],
+      verify: (_) => verifyNever(() => cancelBooking(any())),
+    );
+  });
+
   blocTest<MyBookingsCubit, MyBookingsState>(
     'ignores a cancellation before the list is loaded',
     build: build,
