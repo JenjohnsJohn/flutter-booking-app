@@ -6,7 +6,6 @@ import '../../../../app/widgets/offline_note.dart';
 import '../../../../app/widgets/page_message.dart';
 import '../../../../app/widgets/problem_note.dart';
 import '../../../../l10n/l10n.dart';
-import '../../domain/entities/booking.dart';
 import '../../domain/entities/upcoming_booking.dart';
 import '../../domain/usecases/cancel_booking.dart';
 import '../cubit/my_bookings_cubit.dart';
@@ -26,8 +25,10 @@ class MyBookingsPage extends StatelessWidget {
   /// booked.
   final VoidCallback onBrowseServices;
 
-  /// Called with the booking the customer wants to move to another time.
-  final ValueChanged<Booking> onReschedule;
+  /// Called with the id of the booking the customer wants to move to
+  /// another time. Only the id: the list may hold a time the booking no
+  /// longer has, and the screen that moves it loads the booking itself.
+  final ValueChanged<String> onReschedule;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +77,7 @@ class _BookingList extends StatelessWidget {
   const _BookingList({required this.state, required this.onReschedule});
 
   final MyBookingsLoaded state;
-  final ValueChanged<Booking> onReschedule;
+  final ValueChanged<String> onReschedule;
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +136,7 @@ class _BookingList extends StatelessWidget {
               isCancelling: upcoming.booking.id == state.cancellingId,
               // One cancellation at a time, and nothing else meanwhile.
               isLocked: state.isBusy,
-              onReschedule: () => onReschedule(upcoming.booking),
+              onReschedule: () => onReschedule(upcoming.booking.id),
             ),
         ],
       ),
