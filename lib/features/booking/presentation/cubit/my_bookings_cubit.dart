@@ -242,6 +242,12 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// The same when the backend is busy; then
   /// [MyBookingsLoaded.unsentBackendBusy] is set.
   ///
+  /// The booking is cancelled as the list has it now, found by the id of
+  /// [booking]. The customer is asked first, and the list can change
+  /// under that question: a booking that was moved meanwhile is judged by
+  /// the start it has now, not by the one on the row that was tapped.
+  /// One that left the list is gone already, and nothing is sent for it.
+  ///
   /// Does nothing while another cancellation is running or [sendUnsent]
   /// is. When it fails the list stays as it is and the state says why.
   Future<void> cancel(Booking booking) async {
@@ -251,6 +257,11 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         current.isSendingUnsent) {
       return;
     }
+    final listed = [
+      for (final upcoming in current.bookings)
+        if (upcoming.booking.id == booking.id) upcoming.booking,
+    ].firstOrNull;
+    if (listed == null) return;
 
     final bookings = current.bookings;
     final unsent = current.unsentCancellations;
@@ -264,16 +275,16 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         unsentBackendBusy: unsentBusy,
         savedAt: savedAt,
         backendBusy: backendBusy,
-        cancellingId: booking.id,
+        cancellingId: listed.id,
       ),
     );
     try {
-      final outcome = await _cancelBooking(booking);
+      final outcome = await _cancelBooking(listed);
       emit(
         MyBookingsLoaded(
           [
             for (final upcoming in bookings)
-              if (upcoming.booking.id != booking.id) upcoming,
+              if (upcoming.booking.id != listed.id) upcoming,
           ],
           unsentCancellations: outcome == .confirmed ? unsent : unsent + 1,
           // The newest answer counts for all that wait: they are sent
