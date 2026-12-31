@@ -703,6 +703,15 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   device locale covers it.
 - **CI pins the Flutter version and enforces the lockfile**, so a green build
   means the same thing on every machine.
+- **The outbox package is taken as it is released, and only what the app
+  needs of it is used.** The app is on write_outbox 0.10.1 (from 0.8.0).
+  What it takes from the newer versions are the fixes: the outbox reads the
+  file of unsent cancellations only once every save and removal handed to
+  it is done. What it leaves unused is listed here so that nobody looks for
+  it: a time budget for a flush (there is no background task), a flush of
+  one booking's lane (no "try again" next to a row), `removeAll` (no
+  sign-out) and `SendResult.discardLane` (one cancellation per lane). The
+  tests of the app ran unchanged against the new version.
 
 ## Licence
 
