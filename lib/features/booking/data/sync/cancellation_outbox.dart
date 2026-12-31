@@ -94,9 +94,21 @@ class CancellationOutbox {
   /// to be asked. Such a flush does not count as one with [retryNow]. It
   /// makes no difference which request got that answer, a cancellation or
   /// one of the repository's.
-  Future<void> flush({bool retryNow = false}) async {
-    if (_pause.remaining != null) return;
-    await _outbox.flush(retryNow: retryNow && _mayRetryNow());
+  ///
+  /// Returns the ids of the bookings whose cancellation was given up in
+  /// this flush, after [maxAttempts] failed attempts. Their bookings were
+  /// never cancelled at the backend and will be listed again, so this is
+  /// the one moment the app can say why. Empty in nearly every flush. A
+  /// cancellation that was sent is not in it, and neither is one that
+  /// still waits.
+  Future<Set<String>> flush({bool retryNow = false}) async {
+    if (_pause.remaining != null) return const {};
+    final report = await _outbox.flush(retryNow: retryNow && _mayRetryNow());
+    return {
+      for (final dropped in report.dropped)
+        if (dropped.gaveUp)
+          if (dropped.entry.payload[_bookingId] case final String id) id,
+    };
   }
 
   bool _mayRetryNow() {
