@@ -341,6 +341,17 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
 - **Cancelling twice is not an error.** The data source treats a booking
   that is already gone as cancelled, so a request that is repeated after a
   lost response does no harm.
+- **A cancellation is for the booking as the list has it now.** A pull on
+  "My bookings" can still be out when "Cancel" is tapped, and its answer
+  then arrives under the question "Cancel this booking?". The question
+  stays, with the day and time of the row that was tapped. "Cancel
+  booking" then cancels the booking with that id as the list has it at
+  that moment: one that was moved on another device is judged by the
+  start it has now, so the two-hour rule cannot be passed, or failed,
+  with a time the booking no longer has. One that left the list is gone
+  already; nothing is sent for it and no cancellation is kept for later.
+  The cubit looks the booking up, because the row that was tapped may not
+  be on screen any more.
 - **One cancellation at a time, shown where it happens.** The state carries
   the id of the booking that is being cancelled: its row shows a progress
   indicator, every button is locked, and the cubit ignores a second
