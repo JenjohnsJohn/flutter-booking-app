@@ -111,6 +111,11 @@ abstract interface class BookingRepository {
   /// that asked to be left alone for a while. While that time runs nothing
   /// is sent, and the answer says so again.
   ///
+  /// A cancellation that failed too often is given up by the attempt that
+  /// failed last. The answer of that attempt names its booking in
+  /// [UnsentCancellations.gaveUp]: it is not cancelled and will be listed
+  /// again.
+  ///
   /// A cancellation that failed is not tried again at once but after a
   /// waiting time that grows with every failure. [retryNow] asks to skip
   /// that time, for the moment the customer comes back to the app and may

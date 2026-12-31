@@ -19,6 +19,17 @@ void main() {
     },
   );
 
+  test('hands on which cancellations the attempt gave up', () async {
+    final repository = _MockBookingRepository();
+    const gaveUp = UnsentCancellations(1, gaveUp: {'bkg-7'});
+    when(repository.sendUnsentCancellations).thenAnswer((_) async => gaveUp);
+
+    final answer = await SendUnsentCancellations(repository)();
+
+    expect(answer.gaveUp, {'bkg-7'});
+    expect(answer.count, 1);
+  });
+
   test('asks for the waiting time to be skipped only when told to', () async {
     final repository = _MockBookingRepository();
     when(

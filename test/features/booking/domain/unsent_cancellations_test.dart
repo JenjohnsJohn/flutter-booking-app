@@ -33,6 +33,29 @@ void main() {
     );
   });
 
+  test('names the bookings whose cancellation was given up, apart from '
+      'the ones that wait', () {
+    const afterGivingUp = UnsentCancellations(1, gaveUp: {'bkg-7'});
+
+    expect(afterGivingUp.gaveUp, {'bkg-7'});
+    expect(afterGivingUp.count, 1);
+    expect(const UnsentCancellations(1).gaveUp, isEmpty);
+    expect(UnsentCancellations.none.gaveUp, isEmpty);
+  });
+
+  test('one that gave up is not equal to one that did not, or to one '
+      'that gave up another booking', () {
+    const gaveUp = UnsentCancellations(0, gaveUp: {'bkg-7'});
+
+    expect(gaveUp, const UnsentCancellations(0, gaveUp: {'bkg-7'}));
+    expect(gaveUp, isNot(UnsentCancellations.none));
+    expect(gaveUp, isNot(const UnsentCancellations(0, gaveUp: {'bkg-8'})));
+    expect(
+      const UnsentCancellations(0, gaveUp: {'bkg-7', 'bkg-8'}),
+      const UnsentCancellations(0, gaveUp: {'bkg-8', 'bkg-7'}),
+    );
+  });
+
   test('refuses a negative count', () {
     expect(() => UnsentCancellations(-1), throwsA(isA<AssertionError>()));
   });

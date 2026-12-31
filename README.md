@@ -377,7 +377,13 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   booking is listed again: visible and cancellable once more is better than
   hidden while the business still expects the customer. A request that did
   not reach the backend is not one of the 20, see "Offline is not a failed
-  attempt" below.
+  attempt" below. The attempt that gives up says which booking it was:
+  `CancellationOutbox.flush` answers with the ids, and
+  `sendUnsentCancellations` hands them on in `UnsentCancellations.gaveUp`.
+  No screen reads that yet, so the customer still is not told why a
+  booking is back; the sentence for it is the next step. Two flushes
+  drop the answer for now: the one inside a cancellation and the one
+  when the app comes back to the foreground.
 - **Coming back to the app sends what waited, and the note follows the
   outbox, not the screen.** Until now cancellations were sent only when "My
   bookings" was opened, and the screen counted them itself. Now `main` gives
