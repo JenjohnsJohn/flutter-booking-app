@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:booking_app/app/widgets/problem_note.dart';
 import 'package:booking_app/features/booking/domain/entities/booking.dart';
@@ -33,7 +35,7 @@ final _bookings = [
 void main() {
   late _MockMyBookingsCubit cubit;
   late int browseCalls;
-  late List<Booking> rescheduled;
+  late List<String> rescheduled;
 
   setUpAll(() => registerFallbackValue(_wash));
 
@@ -88,13 +90,56 @@ void main() {
     expect(find.widgetWithText(TextButton, 'Move'), findsNWidgets(2));
   });
 
-  testWidgets('reports the booking the customer wants to move', (tester) async {
+  testWidgets('reports the id of the booking the customer wants to move', (
+    tester,
+  ) async {
     await pumpPage(tester, MyBookingsLoaded(_bookings));
 
     await tester.tap(find.widgetWithText(TextButton, 'Move').last);
 
-    expect(rescheduled, [_other]);
+    expect(rescheduled, ['bkg-2']);
     verifyNever(() => cubit.cancel(any()));
+  });
+
+  testWidgets('reports the same id after the booking got another time in the '
+      'list', (tester) async {
+    final states = StreamController<MyBookingsState>();
+    addTearDown(states.close);
+    whenListen(cubit, states.stream, initialState: MyBookingsLoaded(_bookings));
+    await tester.pumpWidget(
+      localizedApp(
+        home: BlocProvider<MyBookingsCubit>.value(
+          value: cubit,
+          child: MyBookingsPage(
+            onBrowseServices: () {},
+            onReschedule: rescheduled.add,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Move').first);
+
+    // Moved on another device: same booking, a day later, now second.
+    final moved = Booking(
+      id: 'bkg-1',
+      serviceId: 'svc-1',
+      start: DateTime(2026, 12, 9, 14, 30),
+    );
+    states.add(
+      MyBookingsLoaded([
+        UpcomingBooking(booking: _other),
+        UpcomingBooking(booking: moved, serviceName: 'Wash'),
+      ]),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.text('Wednesday, December 9, 2026, 2:30\u202fPM'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Move').last);
+
+    expect(rescheduled, ['bkg-1', 'bkg-1']);
   });
 
   testWidgets('keeps both buttons on screen at a narrow width and a large '

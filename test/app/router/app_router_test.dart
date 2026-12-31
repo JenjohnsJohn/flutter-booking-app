@@ -4,6 +4,7 @@ import 'package:booking_app/app/router/app_routes.dart';
 import 'package:booking_app/core/di/service_locator.dart';
 import 'package:booking_app/features/booking/domain/usecases/book_slot.dart';
 import 'package:booking_app/features/booking/domain/usecases/get_available_slots.dart';
+import 'package:booking_app/features/booking/domain/usecases/reschedule_booking.dart';
 import 'package:booking_app/features/booking/presentation/widgets/slot_list.dart';
 import 'package:booking_app/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,6 +223,42 @@ void main() {
     expect(find.widgetWithText(AppBar, 'My bookings'), findsOneWidget);
     expect(find.text(newTime), findsOneWidget);
     expect(find.text(when(booked.start)), findsNothing);
+  });
+
+  testWidgets('"Move" on a row whose time is out of date opens the booking as '
+      'it is now', (tester) async {
+    await _pumpApp(tester, initialLocation: AppRoutes.bookings);
+    final free = await tester.runAsync(
+      () => sl<GetAvailableSlots>()('svc-interior'),
+    );
+    // The last two free times are days ahead, so the booking can still be
+    // moved whatever the time of day the test runs at.
+    final starts = [for (final slot in free!.slots) slot.start];
+    final first = starts[starts.length - 2];
+    final second = starts.last;
+    final booked = await tester.runAsync(
+      () => sl<BookSlot>()('svc-interior', first),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+    String when(DateTime start) => l10n.bookingWhen(start, start);
+    await tester.tap(find.text('Browse services'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('My bookings'));
+    await tester.pumpAndSettle();
+    expect(find.text(when(first)), findsOneWidget);
+
+    // Moved somewhere else while the list is on screen: the row keeps the
+    // old time until the list is loaded again.
+    await tester.runAsync(() => sl<RescheduleBooking>()(booked!, second));
+    await tester.pump();
+    expect(find.text(when(first)), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Move'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(AppBar, 'Move booking'), findsOneWidget);
+    expect(find.text('Current time: ${when(second)}'), findsOneWidget);
+    expect(find.text('Current time: ${when(first)}'), findsNothing);
   });
 
   testWidgets('a reschedule link to a booking that is gone leads to my '
