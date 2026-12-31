@@ -681,6 +681,71 @@ void main() {
       },
     );
 
+    test('the attempt that gives up names the booking, and only that '
+        'attempt', () async {
+      var now = DateTime(2026, 12, 7, 9);
+      repository = _repositoryOn(dataSource, now: () => now);
+      when(() => dataSource.cancelBooking('bkg-7'))
+          .thenThrow(Exception('offline'));
+      await repository.cancel('bkg-7');
+
+      // The first attempt was the cancellation itself; the last comes
+      // after this loop.
+      for (
+        var attempt = 2;
+        attempt < CancellationOutbox.maxAttempts;
+        attempt++
+      ) {
+        now = now.add(const Duration(minutes: 10));
+        expect(
+          await repository.sendUnsentCancellations(),
+          const UnsentCancellations(1),
+        );
+      }
+
+      now = now.add(const Duration(minutes: 10));
+      expect(
+        await repository.sendUnsentCancellations(),
+        const UnsentCancellations(0, gaveUp: {'bkg-7'}),
+      );
+      // The backend never heard of it: the booking is listed again.
+      expect(await listedIds(), ['bkg-7', 'bkg-8']);
+
+      now = now.add(const Duration(minutes: 10));
+      expect(
+        await repository.sendUnsentCancellations(),
+        UnsentCancellations.none,
+      );
+    });
+
+    test(
+      'a cancellation that is sent on its last attempt is not named',
+      () async {
+        var now = DateTime(2026, 12, 7, 9);
+        repository = _repositoryOn(dataSource, now: () => now);
+        var online = false;
+        when(() => dataSource.cancelBooking('bkg-7')).thenAnswer((_) async {
+          if (!online) throw Exception('offline');
+        });
+        await repository.cancel('bkg-7');
+        for (
+          var attempt = 2;
+          attempt < CancellationOutbox.maxAttempts;
+          attempt++
+        ) {
+          now = now.add(const Duration(minutes: 10));
+          await repository.sendUnsentCancellations();
+        }
+
+        online = true;
+        now = now.add(const Duration(minutes: 10));
+        expect(
+          await repository.sendUnsentCancellations(),
+          UnsentCancellations.none,
+        );
+      },
+    );
+
     test('reports a cancellation that could not be kept as a '
         'BookingException, without a request', () {
       repository = _repositoryOn(dataSource, store: _BrokenStore());
