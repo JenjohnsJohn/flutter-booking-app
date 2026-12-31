@@ -213,6 +213,9 @@ class BookingRepositoryImpl implements BookingRepository {
       await _cancellations.add(bookingId);
       // For the customer it is cancelled from here on, sent or not.
       await _updateCopy((bookings) => _removeById(bookings, bookingId));
+      // What this flush gave up is not told here. It can only be the
+      // cancellation of another booking, on its last attempt; that
+      // booking comes back with the next list.
       await _cancellations.flush();
       final waiting = await _cancellations.pendingBookingIds();
       if (!waiting.contains(bookingId)) return .confirmed;
@@ -231,7 +234,7 @@ class BookingRepositoryImpl implements BookingRepository {
     bool retryNow = false,
   }) async {
     try {
-      await _cancellations.flush(retryNow: retryNow);
+      final gaveUp = await _cancellations.flush(retryNow: retryNow);
       final waiting = await _cancellations.pendingBookingIds();
       // Asked after the flush, as in [cancel]: one of these requests may
       // have got the busy answer, or the pause ran before and nothing was
@@ -239,6 +242,7 @@ class BookingRepositoryImpl implements BookingRepository {
       return UnsentCancellations(
         waiting.length,
         backendBusy: _pause.remaining != null,
+        gaveUp: gaveUp,
       );
     } on Exception {
       // The store could not be read. Nothing can be said or sent now; the
