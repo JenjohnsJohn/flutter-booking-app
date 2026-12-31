@@ -685,6 +685,13 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   link (from a reminder, say) and never shows a time that travelled in a
   URL and went stale. A booking that was cancelled, has started or never
   existed gets one message and a way to "My bookings".
+- **"Move" hands on the id of the booking, nothing else.** The page of
+  "My bookings" reported the whole booking of the row, and the router took
+  its id. The row can hold a time the booking no longer has (moved on
+  another device, the list not loaded since), so the callback is now a
+  `ValueChanged<String>`: a start that may be out of date cannot be read by
+  whoever opens the next screen. The screen that moves the booking loads it
+  by that id, as it does for a link.
 - **Each way a move can fail has its own outcome.** A time that was just
   taken leaves the list and the customer picks another; "too late" explains
   the rule; a booking that is gone ends the screen; anything else keeps the
