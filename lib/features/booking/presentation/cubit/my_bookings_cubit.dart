@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/booking.dart';
+import '../../domain/entities/unsent_cancellations.dart';
 import '../../domain/entities/upcoming_booking.dart';
 import '../../domain/repositories/booking_repository.dart';
 import '../../domain/usecases/cancel_booking.dart';
@@ -27,6 +28,17 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   final CancelBooking _cancelBooking;
   final SendUnsentCancellations _sendUnsentCancellations;
   late final StreamSubscription<int> _unsent;
+
+  /// Ids of bookings whose cancellation was given up and whose booking
+  /// no list has shown since: the list that should have brought it back
+  /// could not be loaded, was the copy on the device, or was dropped
+  /// because something else happened meanwhile.
+  ///
+  /// [UnsentCancellations.gaveUp] is told once. Without this set a
+  /// request that fails at that moment would lose the reason for good,
+  /// and the booking would come back later as if it had never been
+  /// cancelled. Filled by [_heard], emptied by [_named].
+  final Set<String> _gaveUpNotShown = {};
 
   /// Keeps [MyBookingsLoaded.unsentCancellations] right when cancellations
   /// are sent while the list is on screen, for example because the app
@@ -86,12 +98,41 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
           cancelProblem: shown.cancelProblem,
-          notCancelled: _listed(shown.notCancelled, upcoming.bookings),
+          notCancelled: _named(upcoming, shown: shown.notCancelled),
         ),
       );
     } on BookingException {
       // What is on screen is still the best there is.
     }
+  }
+
+  /// Keeps what an attempt to send the waiting cancellations gave up
+  /// until a list has been looked at with it, see [_gaveUpNotShown].
+  /// Called as soon as the attempt answers, before anything can drop its
+  /// result.
+  void _heard(UnsentCancellations unsent) =>
+      _gaveUpNotShown.addAll(unsent.gaveUp);
+
+  /// What [MyBookingsLoaded.notCancelled] is for the list in [upcoming]:
+  /// the bookings in it that are among [shown], the ones a note was about
+  /// before, or among the given-up cancellations no list has shown yet.
+  ///
+  /// A list from the backend settles every one of those: its booking is
+  /// there and is named, or it is not and never will be. The copy on the
+  /// device cannot say that, since a cancelled booking was taken out of
+  /// it, so what the copy does not list goes on waiting for a list that
+  /// can.
+  Set<String> _named(
+    UpcomingBookings upcoming, {
+    Set<String> shown = const {},
+  }) {
+    final named = _listed({...shown, ..._gaveUpNotShown}, upcoming.bookings);
+    if (upcoming.savedAt == null) {
+      _gaveUpNotShown.clear();
+    } else {
+      _gaveUpNotShown.removeAll(named);
+    }
+    return named;
   }
 
   /// The [ids] that have a booking in [bookings], for
@@ -123,7 +164,9 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// [MyBookingsLoaded.backendBusy] says which of the two it was.
   ///
   /// A cancellation that was given up in this attempt has its booking in
-  /// the list again; [MyBookingsLoaded.notCancelled] names it.
+  /// the list again; [MyBookingsLoaded.notCancelled] names it. So it
+  /// does for one that an earlier attempt gave up without a list to show
+  /// it in: when this call fails, the next one that loads still knows.
   ///
   /// [retryNow] is for a tap on "Try again": cancellations that failed a
   /// moment ago and would wait for their next turn are tried as well.
@@ -132,6 +175,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     emit(const MyBookingsLoading());
     try {
       final unsent = await _sendUnsentCancellations(retryNow: retryNow);
+      _heard(unsent);
       final upcoming = await _getUpcomingBookings();
       emit(
         MyBookingsLoaded(
@@ -143,7 +187,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           unsentBackendBusy: unsent.count > 0 && upcoming.backendBusy,
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
-          notCancelled: _listed(unsent.gaveUp, upcoming.bookings),
+          notCancelled: _named(upcoming),
         ),
       );
     } on BookingException {
@@ -161,7 +205,8 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// than a page that says it could not load. A note about a
   /// cancellation that did not go through leaves with the old list, and
   /// so does the one about cancellations that were given up, unless this
-  /// attempt gave one up itself.
+  /// attempt gave one up itself or an earlier one did and its booking
+  /// is only listed now.
   ///
   /// The result is dropped when anything else happened meanwhile. The
   /// number of waiting cancellations is one such thing: when it goes
@@ -174,6 +219,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     if (shown is! MyBookingsLoaded || shown.isBusy) return;
     try {
       final unsent = await _sendUnsentCancellations(retryNow: true);
+      _heard(unsent);
       if (isClosed || !identical(state, shown)) return;
       final upcoming = await _getUpcomingBookings();
       if (isClosed || !identical(state, shown)) return;
@@ -184,7 +230,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           unsentBackendBusy: unsent.count > 0 && upcoming.backendBusy,
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
-          notCancelled: _listed(unsent.gaveUp, upcoming.bookings),
+          notCancelled: _named(upcoming),
         ),
       );
     } on BookingException {
@@ -208,8 +254,8 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// A cancellation that is given up in this attempt is one fewer waiting
   /// as well, so its booking comes back with that reload and
   /// [MyBookingsLoaded.notCancelled] names it. When the reload fails the
-  /// booking is not in the list and nothing is said about it; the next
-  /// list that loads shows it without a note.
+  /// booking is not in the list and nothing can be said about it yet; the
+  /// next list that loads shows it with the note.
   ///
   /// Does nothing when nothing is waiting, while a booking is being
   /// cancelled, or while an earlier call is still running.
@@ -233,10 +279,14 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     );
     emit(sending);
     final unsent = await _sendUnsentCancellations(retryNow: true);
+    _heard(unsent);
     // A reload from the note above the list has taken over.
     if (isClosed || !identical(state, sending)) return;
 
     var bookings = current.bookings;
+    // The ones from before stay, as the note about a cancellation that
+    // did not go through does.
+    var notCancelled = current.notCancelled;
     var savedAt = current.savedAt;
     var backendBusy = current.backendBusy;
     // Why the rest still waits, from this attempt. A reload asks the
@@ -250,6 +300,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         savedAt = upcoming.savedAt;
         backendBusy = upcoming.backendBusy;
         unsentBackendBusy = upcoming.backendBusy;
+        notCancelled = _named(upcoming, shown: current.notCancelled);
       } on BookingException {
         if (isClosed || !identical(state, sending)) return;
       }
@@ -262,12 +313,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         savedAt: savedAt,
         backendBusy: backendBusy,
         cancelProblem: current.cancelProblem,
-        // The ones from before stay, as the note about a cancellation
-        // that did not go through does.
-        notCancelled: _listed({
-          ...current.notCancelled,
-          ...unsent.gaveUp,
-        }, bookings),
+        notCancelled: notCancelled,
       ),
     );
   }
