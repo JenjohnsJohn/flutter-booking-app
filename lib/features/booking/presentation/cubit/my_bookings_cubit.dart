@@ -40,6 +40,11 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// cancelled. Filled by [_heard], emptied by [_named].
   final Set<String> _gaveUpNotShown = {};
 
+  /// The newest number [_onUnsentChanged] was told while a booking was
+  /// being cancelled, or null when it was told none. [cancel] reads it
+  /// when the cancellation has answered.
+  int? _toldWhileCancelling;
+
   /// Keeps [MyBookingsLoaded.unsentCancellations] right when cancellations
   /// are sent while the list is on screen, for example because the app
   /// came back to the foreground.
@@ -47,14 +52,19 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// While the list loads, a booking is being cancelled or [sendUnsent]
   /// runs, the number is left alone: they set it themselves when they
   /// finish, and a cancellation that goes through at once would otherwise
-  /// show "1 not sent yet" for a moment.
+  /// show "1 not sent yet" for a moment. A number told during a
+  /// cancellation is kept for [cancel], which cannot work it out alone:
+  /// the same attempt may have sent or given up one that waited.
   ///
   /// A number that went down is followed by [_reloadQuietly]: the
   /// cancellation was sent or given up, and only the backend knows which.
   void _onUnsentChanged(int count) {
     final current = state;
+    if (current is MyBookingsLoaded && current.cancellingId != null) {
+      _toldWhileCancelling = count;
+      return;
+    }
     if (current is! MyBookingsLoaded ||
-        current.cancellingId != null ||
         current.isSendingUnsent ||
         current.unsentCancellations == count) {
       return;
@@ -331,6 +341,14 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// the start it has now, not by the one on the row that was tapped.
   /// One that left the list is gone already, and nothing is sent for it.
   ///
+  /// The cancellations that waited before are sent in the same attempt.
+  /// When one of them got through or was given up, the outbox has said
+  /// so meanwhile, and its number is the one shown afterwards, not the
+  /// one from before plus this booking. Fewer than that sum is followed
+  /// by [_reloadQuietly], as everywhere else: a cancellation that was
+  /// given up has its booking listed again. Which one it was is not told
+  /// here, so that booking comes back without the note about it.
+  ///
   /// Does nothing while another cancellation is running or [sendUnsent]
   /// is. When it fails the list stays as it is and the state says why.
   Future<void> cancel(Booking booking) async {
@@ -351,6 +369,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     final unsentBusy = current.unsentBackendBusy;
     final savedAt = current.savedAt;
     final backendBusy = current.backendBusy;
+    _toldWhileCancelling = null;
     emit(
       MyBookingsLoaded(
         bookings,
@@ -363,24 +382,32 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
     );
     try {
       final outcome = await _cancelBooking(listed);
-      emit(
-        MyBookingsLoaded(
-          [
-            for (final upcoming in bookings)
-              if (upcoming.booking.id != listed.id) upcoming,
-          ],
-          unsentCancellations: outcome == .confirmed ? unsent : unsent + 1,
-          // The newest answer counts for all that wait: they are sent
-          // together. A confirmed one leaves the others as they were.
-          unsentBackendBusy: switch (outcome) {
-            .confirmed => unsentBusy,
-            .waitingForConnection => false,
-            .waitingForBackend => true,
-          },
-          savedAt: savedAt,
-          backendBusy: backendBusy,
-        ),
+      // What waits when the others were neither sent nor given up.
+      final expected = outcome == .confirmed ? unsent : unsent + 1;
+      // A number above it is from the moment this cancellation sat in
+      // the outbox itself; the one that follows it comes by the stream.
+      final told = _toldWhileCancelling;
+      final waiting = told != null && told < expected ? told : expected;
+      final cancelled = MyBookingsLoaded(
+        [
+          for (final upcoming in bookings)
+            if (upcoming.booking.id != listed.id) upcoming,
+        ],
+        unsentCancellations: waiting,
+        // The newest answer counts for all that wait: they are sent
+        // together. A confirmed one leaves the others as they were.
+        unsentBackendBusy:
+            waiting > 0 &&
+            switch (outcome) {
+              .confirmed => unsentBusy,
+              .waitingForConnection => false,
+              .waitingForBackend => true,
+            },
+        savedAt: savedAt,
+        backendBusy: backendBusy,
       );
+      emit(cancelled);
+      if (waiting < expected) unawaited(_reloadQuietly(cancelled));
     } on CancellationTooLateException {
       emit(
         MyBookingsLoaded(
