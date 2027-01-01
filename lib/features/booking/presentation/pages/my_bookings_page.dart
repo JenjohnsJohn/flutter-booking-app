@@ -105,6 +105,11 @@ class _BookingList extends StatelessWidget {
         padding: const .symmetric(vertical: 8),
         children: [
           if (problem != null) ProblemNote(text: problem),
+          // Above the bookings it is about: they look like any other one.
+          if (state.notCancelled.isNotEmpty)
+            ProblemNote(
+              text: l10n.cancellationsGivenUp(state.notCancelled.length),
+            ),
           if (state.savedAt case final savedAt?)
             OfflineNote.withRetry(
               text: state.backendBusy
