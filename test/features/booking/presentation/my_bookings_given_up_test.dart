@@ -63,6 +63,7 @@ void main() {
     late _MockSendUnsentCancellations sendUnsentCancellations;
     late _MockWatchUnsentCancellations watchUnsentCancellations;
     late StreamController<int> unsentChanges;
+    late Completer<UnsentCancellations> pullAnswer;
 
     MyBookingsCubit build() => MyBookingsCubit(
       getUpcomingBookings,
@@ -240,6 +241,185 @@ void main() {
         MyBookingsLoaded([_valetRow]),
       ],
     );
+
+    group('a given-up cancellation no list has shown yet', () {
+      final savedAt = DateTime(2026, 12, 7, 18, 5);
+
+      void listFails() =>
+          when(() => getUpcomingBookings())
+              .thenThrow(const BookingException('no answer'));
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is named by the next load when the first one failed',
+        setUp: () {
+          sendAnswers(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          listFails();
+        },
+        build: build,
+        act: (cubit) async {
+          await cubit.load();
+          sendAnswers(UnsentCancellations.none);
+          backendLists(_both);
+          await cubit.load();
+        },
+        expect: () => [
+          const MyBookingsLoading(),
+          const MyBookingsFailure(),
+          const MyBookingsLoading(),
+          MyBookingsLoaded(_both, notCancelled: const {'bkg-1'}),
+        ],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is named once: the load after that one has no note',
+        setUp: () {
+          sendAnswers(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          listFails();
+        },
+        build: build,
+        act: (cubit) async {
+          await cubit.load();
+          sendAnswers(UnsentCancellations.none);
+          backendLists(_both);
+          await cubit.load();
+          await cubit.load();
+        },
+        skip: 4,
+        expect: () => [const MyBookingsLoading(), MyBookingsLoaded(_both)],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is named by the list after "Try again" could not load one',
+        build: build,
+        seed: () => MyBookingsLoaded([_valetRow], unsentCancellations: 1),
+        setUp: () {
+          sendAnswers(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          listFails();
+        },
+        act: (cubit) async {
+          await cubit.sendUnsent();
+          sendAnswers(UnsentCancellations.none);
+          backendLists(_both);
+          await cubit.refresh();
+        },
+        skip: 2,
+        expect: () => [
+          MyBookingsLoaded(_both, notCancelled: const {'bkg-1'}),
+        ],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is named by the next pull when the list of this one failed',
+        build: build,
+        seed: () => MyBookingsLoaded([_valetRow], unsentCancellations: 1),
+        setUp: () {
+          sendAnswers(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          listFails();
+        },
+        act: (cubit) async {
+          await cubit.refresh();
+          sendAnswers(UnsentCancellations.none);
+          backendLists(_both);
+          await cubit.refresh();
+        },
+        expect: () => [
+          MyBookingsLoaded(_both, notCancelled: const {'bkg-1'}),
+        ],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'waits through a copy that does not list it, for a list from the '
+        'backend',
+        setUp: () {
+          sendAnswers(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          backendLists([_valetRow], savedAt: savedAt);
+        },
+        build: build,
+        act: (cubit) async {
+          await cubit.load();
+          sendAnswers(UnsentCancellations.none);
+          backendLists(_both);
+          await cubit.refresh();
+        },
+        expect: () => [
+          const MyBookingsLoading(),
+          MyBookingsLoaded([_valetRow], savedAt: savedAt),
+          MyBookingsLoaded(_both, notCancelled: const {'bkg-1'}),
+        ],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is forgotten when a list from the backend does not have it',
+        setUp: () {
+          sendAnswers(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          listFails();
+        },
+        build: build,
+        act: (cubit) async {
+          await cubit.load();
+          sendAnswers(UnsentCancellations.none);
+          backendLists([_valetRow]);
+          await cubit.load();
+          backendLists(_both);
+          await cubit.load();
+        },
+        skip: 4,
+        expect: () => [const MyBookingsLoading(), MyBookingsLoaded(_both)],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is named by the quiet reload after the number went down',
+        build: build,
+        seed: () => MyBookingsLoaded([_valetRow], unsentCancellations: 2),
+        setUp: () {
+          sendAnswers(const UnsentCancellations(1, gaveUp: {'bkg-1'}));
+          listFails();
+        },
+        act: (cubit) async {
+          await cubit.refresh();
+          backendLists(_both);
+          unsentChanges.add(1);
+          await pumpEventQueue();
+        },
+        expect: () => [
+          MyBookingsLoaded([_valetRow], unsentCancellations: 1),
+          MyBookingsLoaded(
+            _both,
+            unsentCancellations: 1,
+            notCancelled: const {'bkg-1'},
+          ),
+        ],
+      );
+
+      blocTest<MyBookingsCubit, MyBookingsState>(
+        'is kept when a pull is dropped because the number changed under it',
+        build: build,
+        seed: () => MyBookingsLoaded([_valetRow], unsentCancellations: 1),
+        setUp: () {
+          final answer = Completer<UnsentCancellations>();
+          when(() => sendUnsentCancellations(retryNow: any(named: 'retryNow')))
+              .thenAnswer((_) => answer.future);
+          addTearDown(() {
+            if (!answer.isCompleted) answer.complete(UnsentCancellations.none);
+          });
+          pullAnswer = answer;
+        },
+        act: (cubit) async {
+          final pull = cubit.refresh();
+          // The outbox says so before the pull has its answer.
+          unsentChanges.add(0);
+          await pumpEventQueue();
+          pullAnswer.complete(const UnsentCancellations(0, gaveUp: {'bkg-1'}));
+          await pull;
+          sendAnswers(UnsentCancellations.none);
+          await cubit.refresh();
+        },
+        skip: 2,
+        expect: () => [
+          MyBookingsLoaded(_both, notCancelled: const {'bkg-1'}),
+        ],
+      );
+    });
 
     blocTest<MyBookingsCubit, MyBookingsState>(
       'the note stays when the number of waiting cancellations changes, and '
