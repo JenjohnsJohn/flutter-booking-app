@@ -31,6 +31,7 @@ final class MyBookingsLoaded extends MyBookingsState {
     this.backendBusy = false,
     this.cancellingId,
     this.cancelProblem,
+    this.notCancelled = const {},
     this.isSendingUnsent = false,
   });
 
@@ -61,6 +62,17 @@ final class MyBookingsLoaded extends MyBookingsState {
   /// Set when the last cancellation failed; the list is unchanged then.
   final CancelProblem? cancelProblem;
 
+  /// Ids of the bookings in [bookings] that the customer had cancelled
+  /// and that are listed again: their cancellation waited on the device,
+  /// failed too often and was given up (see [UnsentCancellations.gaveUp]).
+  /// Without a word about it such a booking would come back as if the
+  /// customer had never cancelled it.
+  ///
+  /// Only bookings that are in [bookings]: one the backend no longer
+  /// lists has nothing to explain. Stays until the customer cancels a
+  /// booking or the list is loaded again.
+  final Set<String> notCancelled;
+
   /// True while the waiting cancellations are being sent because the
   /// customer asked for it. Nothing else can be started meanwhile.
   final bool isSendingUnsent;
@@ -78,6 +90,7 @@ final class MyBookingsLoaded extends MyBookingsState {
     backendBusy,
     cancellingId,
     cancelProblem,
+    notCancelled,
     isSendingUnsent,
   ];
 }
