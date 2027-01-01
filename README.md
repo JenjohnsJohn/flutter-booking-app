@@ -30,6 +30,7 @@ status table below is kept honest: only ticked items are in the repository.
 | Unsent cancellations survive a restart (outbox in a file) | done |
 | Unsent cancellations are sent when the app comes back to the foreground; the note follows the outbox | done |
 | "Try again" on the note about unsent cancellations; a cancellation that was given up brings its booking back without a reload | done |
+| A note says why a booking is back when its cancellation was given up (on load, pull and "Try again") | done |
 | A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
@@ -380,10 +381,14 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   attempt" below. The attempt that gives up says which booking it was:
   `CancellationOutbox.flush` answers with the ids, and
   `sendUnsentCancellations` hands them on in `UnsentCancellations.gaveUp`.
-  No screen reads that yet, so the customer still is not told why a
-  booking is back; the sentence for it is the next step. Two flushes
-  drop the answer for now: the one inside a cancellation and the one
-  when the app comes back to the foreground.
+  "My bookings" reads it when it loads, on a pull and on "Try again": the
+  ids that are in the new list go into `MyBookingsLoaded.notCancelled`,
+  and a note above the list says that a cancellation could not be sent
+  and that the booking can be cancelled once more. A booking the backend
+  no longer lists is not named. The note leaves when the customer cancels
+  a booking or the list loads again. Two flushes still drop the answer:
+  the one inside a cancellation and the one when the app comes back to
+  the foreground. There the booking comes back without the note.
 - **Coming back to the app sends what waited, and the note follows the
   outbox, not the screen.** Until now cancellations were sent only when "My
   bookings" was opened, and the screen counted them itself. Now `main` gives
