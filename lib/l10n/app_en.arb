@@ -302,6 +302,16 @@
       }
     }
   },
+  "cancellationsGivenUp": "{count, plural, =1{A cancellation could not be sent. The booking is in the list again and can be cancelled once more.} other{{count} cancellations could not be sent. The bookings are in the list again and can be cancelled once more.}}",
+  "@cancellationsGivenUp": {
+    "description": "Shown above the list of appointments when cancellations that were waiting on the device failed too often and the app stopped trying. The appointments were never cancelled at the business and are listed again; the customer can cancel them again.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "actionReschedule": "Move",
   "@actionReschedule": {
     "description": "Short button next to an appointment in the list. It opens the screen for moving the appointment to another time."
