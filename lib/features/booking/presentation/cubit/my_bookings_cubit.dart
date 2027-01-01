@@ -54,6 +54,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
       savedAt: current.savedAt,
       backendBusy: current.backendBusy,
       cancelProblem: current.cancelProblem,
+      notCancelled: current.notCancelled,
     );
     emit(shown);
     if (count < current.unsentCancellations) unawaited(_reloadQuietly(shown));
@@ -85,11 +86,27 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
           cancelProblem: shown.cancelProblem,
+          notCancelled: _listed(shown.notCancelled, upcoming.bookings),
         ),
       );
     } on BookingException {
       // What is on screen is still the best there is.
     }
+  }
+
+  /// The [ids] that have a booking in [bookings], for
+  /// [MyBookingsLoaded.notCancelled].
+  ///
+  /// A cancellation that was given up brings its booking back only when
+  /// the backend still lists it. One that has started meanwhile, or was
+  /// cancelled some other way, is not in the list, and a note about it
+  /// would point at nothing.
+  static Set<String> _listed(Set<String> ids, List<UpcomingBooking> bookings) {
+    if (ids.isEmpty) return const {};
+    return {
+      for (final upcoming in bookings)
+        if (ids.contains(upcoming.booking.id)) upcoming.booking.id,
+    };
   }
 
   @override
@@ -104,6 +121,9 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// Without a connection, or while the backend is busy, the bookings are
   /// the ones kept on the device; [MyBookingsLoaded.savedAt] is set and
   /// [MyBookingsLoaded.backendBusy] says which of the two it was.
+  ///
+  /// A cancellation that was given up in this attempt has its booking in
+  /// the list again; [MyBookingsLoaded.notCancelled] names it.
   ///
   /// [retryNow] is for a tap on "Try again": cancellations that failed a
   /// moment ago and would wait for their next turn are tried as well.
@@ -123,6 +143,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           unsentBackendBusy: unsent.count > 0 && upcoming.backendBusy,
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
+          notCancelled: _listed(unsent.gaveUp, upcoming.bookings),
         ),
       );
     } on BookingException {
@@ -138,7 +159,9 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// it, so the page knows when to take its indicator away. When the
   /// request fails the list stays as it is: what is on screen is better
   /// than a page that says it could not load. A note about a
-  /// cancellation that did not go through leaves with the old list.
+  /// cancellation that did not go through leaves with the old list, and
+  /// so does the one about cancellations that were given up, unless this
+  /// attempt gave one up itself.
   ///
   /// The result is dropped when anything else happened meanwhile. The
   /// number of waiting cancellations is one such thing: when it goes
@@ -161,6 +184,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
           unsentBackendBusy: unsent.count > 0 && upcoming.backendBusy,
           savedAt: upcoming.savedAt,
           backendBusy: upcoming.backendBusy,
+          notCancelled: _listed(unsent.gaveUp, upcoming.bookings),
         ),
       );
     } on BookingException {
@@ -181,6 +205,12 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
   /// this attempt found: the note may change from "as soon as you are
   /// online again" to "the server is busy", or back.
   ///
+  /// A cancellation that is given up in this attempt is one fewer waiting
+  /// as well, so its booking comes back with that reload and
+  /// [MyBookingsLoaded.notCancelled] names it. When the reload fails the
+  /// booking is not in the list and nothing is said about it; the next
+  /// list that loads shows it without a note.
+  ///
   /// Does nothing when nothing is waiting, while a booking is being
   /// cancelled, or while an earlier call is still running.
   Future<void> sendUnsent() async {
@@ -198,6 +228,7 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
       savedAt: current.savedAt,
       backendBusy: current.backendBusy,
       cancelProblem: current.cancelProblem,
+      notCancelled: current.notCancelled,
       isSendingUnsent: true,
     );
     emit(sending);
@@ -231,6 +262,12 @@ class MyBookingsCubit extends Cubit<MyBookingsState> {
         savedAt: savedAt,
         backendBusy: backendBusy,
         cancelProblem: current.cancelProblem,
+        // The ones from before stay, as the note about a cancellation
+        // that did not go through does.
+        notCancelled: _listed({
+          ...current.notCancelled,
+          ...unsent.gaveUp,
+        }, bookings),
       ),
     );
   }
