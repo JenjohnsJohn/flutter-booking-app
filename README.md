@@ -32,6 +32,7 @@ status table below is kept honest: only ticked items are in the repository.
 | "Try again" on the note about unsent cancellations; a cancellation that was given up brings its booking back without a reload | done |
 | A note says why a booking is back when its cancellation was given up (on load, pull and "Try again") | done |
 | The note is not lost when the list could not be loaded at that moment: it comes with the next list from the backend | done |
+| Cancelling a booking while others wait: the number afterwards is the outbox's, and a booking whose cancellation was given up in that attempt is listed again | done |
 | A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
@@ -405,11 +406,20 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   them: it listens to the number of waiting cancellations, which the
   repository takes from the outbox's `changes` stream, and the note goes
   away when the last one was delivered. While a booking is being cancelled
-  the cubit ignores that stream, because every cancellation sits in the
-  outbox for a moment before its request returns, and the note would
-  flash. One thing is left out on purpose: only the number follows the
-  stream, so a cancellation that was given up brings its booking back with
-  the next load, as before.
+  the cubit does not show what that stream says, because every
+  cancellation sits in the outbox for a moment before its request returns,
+  and the note would flash. It keeps the newest number, though. A
+  cancellation sends the ones that waited before it in the same attempt,
+  and one of them may get through or be given up there; "the number from
+  before, plus this one" is then one too many, and stayed so until the
+  outbox changed again. When the cancellation has answered, a number the
+  outbox told meanwhile is shown if it is lower than that sum, and the
+  bookings are asked for once more, as after any number that went down: a
+  cancellation that was given up has its booking in the list again. A
+  higher number is not used; it is from the moment this cancellation sat
+  in the outbox itself. One thing is left out on purpose: only the number
+  follows the stream, so a cancellation that was given up brings its
+  booking back with the next load, as before.
 - **Coming back skips the waiting time, at most once a minute.** A
   cancellation that failed waits a little longer after every failure, which
   is right while nobody knows whether the backend can be reached. A customer
