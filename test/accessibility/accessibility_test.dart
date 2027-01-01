@@ -279,6 +279,10 @@ final _cases = <_Case>[
     ),
   ),
   _Case(
+    'my bookings, a cancellation was given up',
+    () => _bookings(MyBookingsLoaded(_upcoming, notCancelled: const {'bkg-1'})),
+  ),
+  _Case(
     'my bookings, cancelling one',
     () => _bookings(MyBookingsLoaded(_upcoming, cancellingId: 'bkg-1')),
   ),
