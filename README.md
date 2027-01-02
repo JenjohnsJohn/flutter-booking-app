@@ -471,6 +471,13 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   again before each request and ends the attempt the way it does for a
   backend that cannot be reached: the cancellations behind lose no
   attempt and get no waiting time of their own.
+  One thing is still open, and a test in that folder states it
+  (`send_while_three_wait_test.dart`): when the app comes back to the
+  foreground with several cancellations waiting and one behind the first
+  gets the busy answer, the screen is told only how many wait. The
+  number was the same before that answer as after it, so the note goes
+  on saying "as soon as you are online again" until "Try again" or a
+  pull on the list asks.
 - **The pause belongs to the backend, not to the request that got the
   answer.** At first only the cancellations kept it, so a backend that had
   just sent a cancellation away was asked for the bookings a moment later.
