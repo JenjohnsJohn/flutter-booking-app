@@ -95,6 +95,10 @@ class CancellationOutbox {
   /// makes no difference which request got that answer, a cancellation or
   /// one of the repository's.
   ///
+  /// When a cancellation gets that answer in this flush, the flush ends
+  /// there as well: the ones behind it are not sent, lose no attempt and
+  /// get no waiting time of their own.
+  ///
   /// Returns the ids of the bookings whose cancellation was given up in
   /// this flush, after [maxAttempts] failed attempts. Their bookings were
   /// never cancelled at the backend and will be listed again, so this is
@@ -142,6 +146,13 @@ class CancellationOutbox {
     final bookingId = entry.payload[_bookingId];
     if (bookingId is! String) {
       return const SendResult.discard('No booking id in the entry');
+    }
+    // A cancellation before this one got the busy answer in this very
+    // flush. Nothing is sent and nothing is counted: the outbox leaves
+    // this cancellation as it is and ends the flush, as it does for a
+    // backend that cannot be reached.
+    if (_pause.remaining != null) {
+      return const SendResult.unreachable('The backend asked for a pause');
     }
     try {
       // An exception without a name of its own goes on to the outbox,

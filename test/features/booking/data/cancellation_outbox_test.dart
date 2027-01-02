@@ -323,6 +323,61 @@ void main() {
       expect(pause.remaining, BackendPause.longest);
     });
 
+    test('a busy answer ends the flush: the cancellation behind it is '
+        'not sent into the pause', () async {
+      await outbox.add('bkg-7');
+      await outbox.add('bkg-8');
+      busyFor = const Duration(seconds: 30);
+
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      verifyNever(() => dataSource.cancelBooking('bkg-8'));
+      expect(await outbox.pendingBookingIds(), {'bkg-7', 'bkg-8'});
+    });
+
+    test('the cancellation behind a busy answer has lost no attempt and '
+        'waits no longer than the pause', () async {
+      await outbox.add('bkg-7');
+      await outbox.add('bkg-8');
+      busyFor = const Duration(seconds: 30);
+      await outbox.flush();
+      expect(requestsFor('bkg-7'), 1);
+      busyFor = null;
+      online = true;
+
+      // Not yet.
+      now = now.add(const Duration(seconds: 29));
+      await outbox.flush();
+      verifyNever(() => dataSource.cancelBooking(any()));
+
+      now = now.add(const Duration(seconds: 1));
+      await outbox.flush();
+
+      expect(requestsFor('bkg-7'), 1);
+      expect(requestsFor('bkg-8'), 1);
+      expect(await outbox.pendingBookingIds(), isEmpty);
+    });
+
+    test('the cancellation behind a busy answer is not given up with the '
+        'one that got it', () async {
+      await outbox.add('bkg-7');
+      await outbox.flush();
+      expect(requestsFor('bkg-7'), 1);
+      // The backend is busy from the second attempt on; bkg-8 is made
+      // then and stands behind bkg-7 in every flush.
+      busyFor = const Duration(seconds: 1);
+      await outbox.add('bkg-8');
+      final gaveUp = <String>{};
+      for (var i = 1; i < CancellationOutbox.maxAttempts; i++) {
+        now = now.add(const Duration(hours: 1));
+        gaveUp.addAll(await outbox.flush());
+      }
+
+      expect(gaveUp, {'bkg-7'});
+      expect(await outbox.pendingBookingIds(), {'bkg-8'});
+    });
+
     test('counts as a failed attempt: the cancellation is given up after '
         'the usual number', () async {
       busyFor = const Duration(seconds: 1);
