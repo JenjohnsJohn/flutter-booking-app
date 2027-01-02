@@ -36,6 +36,7 @@ status table below is kept honest: only ticked items are in the repository.
 | A backend that says when to come back (`Retry-After`) is left alone until then, 15 minutes at most | done |
 | That pause holds for every request: loading shows the saved copy without asking, whichever request got the answer | done |
 | "My bookings" says "The server is busy right now" above the saved copy when that is the reason, not "No connection" | done |
+| A cancellation that gets the busy answer ends that attempt: the ones behind it are not sent into the pause | done |
 | The two lists of free times (booking and moving) say the same above their saved copy | done |
 | The note about unsent cancellations says "The server is busy right now" when that is why they wait | done |
 | "Try again" on that note changes the sentence when the reason has changed, also when nothing got through | done |
@@ -461,6 +462,15 @@ needs a person with TalkBack and VoiceOver and has not been done yet.
   the appointment free until the cancellation arrives, so "come back
   tomorrow" is not followed. The attempt counts towards the 20 like any
   failed one. The sample data source is never busy; the tests are.
+  One gap was left until the tests ran the screen's cubit on the real
+  repository and outbox (`test/features/booking/integration/`): the pause
+  was looked at when an attempt began, so a cancellation that got the busy
+  answer was followed by the next one in the same attempt, a moment after
+  the backend had asked to be left alone. Cancelling a booking while
+  another cancellation waited did exactly that. Now the sender looks
+  again before each request and ends the attempt the way it does for a
+  backend that cannot be reached: the cancellations behind lose no
+  attempt and get no waiting time of their own.
 - **The pause belongs to the backend, not to the request that got the
   answer.** At first only the cancellations kept it, so a backend that had
   just sent a cancellation away was asked for the bookings a moment later.
